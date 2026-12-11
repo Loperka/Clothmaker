@@ -26,10 +26,10 @@ jobs:
           node-version: 20
 
       - name: Install project dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Install Electron packager tools
-        run: npm install --no-save electron@33.2.1 electron-builder@25.1.8
+        run: npm install --no-save --legacy-peer-deps electron@33.2.1 electron-builder@25.1.8
 
       - name: Build web bundle
         run: npm run build
