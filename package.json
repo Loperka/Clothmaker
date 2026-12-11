@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.4",
   "description": "Clothmaker v1.0.4 — 2D-конструктор одежды и подбора стиля персонажей для художников",
+  "author": "Clothmaker Studio",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

@@ -23,10 +23,10 @@
         "target": "portable",
         "arch": ["x64"]
       }
-    ],
-    "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+    ]
   },
   "nsis": {
+    "artifactName": "${productName}-${version}-Setup.${ext}",
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,

@@ -26,7 +26,7 @@ npm run build:exe:portable
 ```
 
 Готовые `.exe` файлы появятся в папке `release/`:
-- `Clothmaker-1.0.4-x64-nsis.exe` (установщик с ярлыком на рабочем столе)
+- `Clothmaker-1.0.4-Setup.exe` (установщик с ярлыком на рабочем столе)
 - `Clothmaker-1.0.4-Portable.exe` (портативная версия)
 
 ## Автоматическая сборка `.EXE` в облаке через GitHub Actions (без установки Node.js)
@@ -35,6 +35,6 @@ npm run build:exe:portable
 
 1. Загрузите проект в любой репозиторий на GitHub (ветка `main` или `master`).
 2. Перейдите во вкладку **Actions** → **Build Windows EXE** (запустится автоматически при пуше или кнопкой **Run workflow**).
-3. Через 2–3 минуты откройте завершённый запуск и скачайте архив **Clothmaker-Windows-EXE** из блока **Artifacts** — внутри будут оба файла (`Clothmaker-1.0.4-x64-nsis.exe` и `Clothmaker-1.0.4-Portable.exe`).
+3. Через 2–3 минуты откройте завершённый запуск и скачайте архив **Clothmaker-Windows-EXE** из блока **Artifacts** — внутри будут оба файла (`Clothmaker-1.0.4-Setup.exe` и `Clothmaker-1.0.4-Portable.exe`).
 4. При создании тега вида `v1.0.4` оба `.exe` также автоматически прикрепятся к GitHub Release.
 
