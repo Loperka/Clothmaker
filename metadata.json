@@ -1,0 +1,6 @@
+{
+  "name": "Clothmaker v1.0.4",
+  "description": "Профессиональный 2D-конструктор одежды и подбора стиля персонажей для художников.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
