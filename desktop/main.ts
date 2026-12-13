@@ -6,6 +6,8 @@ let win: BrowserWindow | null = null
 let active = '',
   loaded = false,
   canClose = false
+// A reset invalidates both an open Save As dialog and a write already in progress.
+let projectGeneration = 0
 const fileArgs: string[] = []
 const enqueue = (args: string[]) => {
   fileArgs.push(...args.filter((f) => /\.cltm(proj|lib|base)$/i.test(f)))
@@ -91,6 +93,7 @@ async function start() {
     if (!(buf instanceof Uint8Array) || !/^\.(cltmproj|cltmlib|cltmbase|png)$/i.test(extname(name)))
       throw Error('Тип файла не поддерживается')
     const project = /\.cltmproj$/i.test(name)
+    const generation = projectGeneration
     const extension = extname(name).slice(1)
     let file = project && reuse && !copyOf ? active : ''
     if (!file) {
@@ -98,11 +101,15 @@ async function start() {
         defaultPath: basename(name),
         filters: [{ name: extension, extensions: [extension] }],
       })
-      if (res.canceled || !res.filePath) return false
+      if (res.canceled || !res.filePath || (project && generation !== projectGeneration)) return false
       file = withExtension(res.filePath, '.' + extension)
     }
     await writeAtomic(file, buf, project, copyOf)
-    if (project) active = file
+    if (project) {
+      // Do not reattach the previous file to the new document after an atomic write.
+      if (generation !== projectGeneration) return false
+      active = file
+    }
     return true
   })
   handle('photo', (buf) => {
@@ -114,6 +121,7 @@ async function start() {
     dirty = !!flag
   })
   handle('reset', () => {
+    projectGeneration++
     active = ''
   })
   handle('ready', () => {

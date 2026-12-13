@@ -322,8 +322,11 @@ export async function uninstall(a: LibraryFile) {
   await forget('pack-' + k)
   set({ packs: get().packs.filter((p) => keyFor(p) !== k) })
 }
-export async function saveArchive(a: Archive, reuse = false, copyOf?: string) {
-  return save(a.name + '.' + ext[a.kind], await pack(a), reuse, copyOf)
+export async function saveArchive(a: Archive, reuse = false, copyOf?: string, current?: () => boolean) {
+  const bytes = await pack(a)
+  // The document can change while the worker is packing, before the main process sees the save.
+  if (current && !current()) return false
+  return save(a.name + '.' + ext[a.kind], bytes, reuse, copyOf)
 }
 async function savedProject(doc: ProjectFile) {
   if (get().doc !== doc) return
@@ -336,15 +339,17 @@ export async function confirmDownload() {
   if (!desktop && downloaded === doc) await savedProject(doc)
 }
 export async function saveProject(as = false) {
-  const { doc, copyOf } = get()
+  const { doc, copyOf, currentSession } = get()
+  const current = () => get().currentSession === currentSession && get().doc === doc
   const t = create(600, 340)
   fit(t, await compose(doc), 0, 0, 600, 340)
   const saved = await saveArchive(
     { ...doc, preview: await raster(t, true), savedAt: new Date().toISOString() },
     !as && !copyOf,
     copyOf,
+    current,
   )
-  if (!saved) return false
+  if (!saved || !current()) return false
   if (!desktop) {
     set({ downloaded: doc })
     notify(
@@ -355,6 +360,7 @@ export async function saveProject(as = false) {
     return get().saved === doc
   }
   await savedProject(doc)
+  if (!current()) return false
   notify('Проект сохранён')
   return true
 }

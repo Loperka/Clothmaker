@@ -1,0 +1,47 @@
+name: Windows · Electron · копии проектов
+
+on:
+  push:
+    branches: [feature/character-studio]
+    paths:
+      - .github/workflows/windows-save.yml
+      - desktop/**
+      - src/**
+      - tests/desktop-save.mjs
+      - tests/projects.mjs
+      - tests/writer.test.mts
+      - electron.vite.config.ts
+      - index.html
+      - package*.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-electron-save-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  save:
+    if: github.event.deleted == false && github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Проверить временный диск
+        run: |
+          $temp = node -p "require('node:os').tmpdir()"
+          $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($temp))
+          if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS') { throw 'Expected local NTFS' }
+          Write-Host "$env:GITHUB_REF_NAME @ $env:GITHUB_SHA / $($drive.DriveFormat)"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: node --experimental-strip-types --test tests/writer.test.mts
+      - run: node tests/desktop-save.mjs
