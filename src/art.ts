@@ -81,8 +81,11 @@ function rearDetails(b: Ink) {
     b.line('M12 181 C12 203 32 213 54 220', 2.8)
     b.line('M54 238 Q35 244 27 255 Q24 274 34 300 Q42 296 48 285', 2.8)
     b.wash('M54 238 Q29 252 34 274 L34 300 Q24 274 27 255 Q35 244 54 238Z')
-    // Elbow and back of the hand.
-    b.line('M107 358 L118 366 Q124 362 124 354 M163 468 L157 484 M172 467 L173 482', 2.6)
+    // With the thumbs turned in, the viewer sees the palms from behind.
+    const thumbPad = 'M155 488 C166 486 167 475 158 467'
+    b.line(`M107 358 L118 366 Q124 362 124 354 ${thumbPad} M165 496 Q175 492 184 495`, 2.6)
+    b.wash(`${thumbPad} Q164 481 141 501Z`)
+    b.line('M161 511 Q163 506 162 502 M169 517 Q171 512 171 505 M179 516 L180 507', 3.3)
     // Sacral dimples and the crease behind the knee.
     b.line('M9 452 Q17 446 27 444 M52 729 Q69 739 85 723 M62 739 Q68 750 67 767', 2.6)
     // The foreshortened forefoot sits behind the heel.
@@ -125,7 +128,8 @@ function figure(b: Ink, side: boolean, back: boolean) {
     b.both(() => {
       b.draw('M0 45 C49 45 62 78 54 120 Q70 106 54 145 L44 150 Q32 170 0 181Z', 1, 0)
       b.line('M0 45 C49 45 62 78 54 120 Q70 106 54 145 L44 150 Q32 170 0 181 M54 120 L44 150', 4.3)
-      b.line('M54 343 Q64 278 63 250 M149 464 L159 456', 3)
+      const wrist = back ? '' : ' M149 464 L159 456'
+      b.line('M54 343 Q64 278 63 250' + wrist, 3)
       if (!back) b.line('M0 534 L40 507', 2.7)
     })
     if (back) rearDetails(b)
@@ -485,7 +489,7 @@ export async function makeDemo() {
     name: 'Форма 01',
     baseId: guid(1),
     layoutHash: '',
-    version: '1.0.1',
+    version: '1.0.2',
     canvas: { width: 1920, height: 1080 },
     views,
     line: await raster(baseInk[0]),

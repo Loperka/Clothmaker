@@ -1,4 +1,4 @@
-import type { Instance, ProjectFile, PackInfo, Item, BaseFile, LegacyProject } from './models'
+import type { Instance, ProjectFile, PackInfo, Item, BaseFile, LegacyProject, Row, View } from './models'
 import { blankCharacter } from './character'
 import { neutral, directions } from './geometry'
 import { id } from './images'
@@ -86,6 +86,33 @@ export function remove(d: ProjectFile, key: string) {
   d.instances = d.instances.filter((i) => i.id !== key)
   d.rows = d.rows.filter((r) => r.kind === 'body' || r.instanceId !== key)
   d.snapshots = d.snapshots.filter((s) => d.instances.some((i) => i.snapshotId === s.id))
+}
+// Строки хранятся снизу вверх. В свёрнутом списке жест задаёт направление,
+// но у каждого ракурса по обе стороны манекена свои границы группы.
+export function moveGroup(d: ProjectFile, from: number, to: number, view: View | 'all') {
+  const source = d.rows[from]
+  const target = d.rows[to]
+  if (source?.kind !== 'part' || target?.kind !== 'part' || source.instanceId === target.instanceId)
+    return
+  const above = from < to
+  const scope = view === 'all' ? directions : [view]
+  const order = (plane: Row[]) => {
+    for (const v of scope) {
+      const match = (id: string) => (r: Row) => r.kind === 'part' && r.view === v && r.instanceId === id
+      const dest = match(target.instanceId)
+      const edge = above ? plane.findLast(dest) : plane.find(dest)
+      if (!edge) continue
+      const moving = match(source.instanceId)
+      const group = plane.filter(moving)
+      if (!group.length) continue
+      plane = plane.filter((r) => !moving(r))
+      plane.splice(plane.indexOf(edge) + (above ? 1 : 0), 0, ...group)
+    }
+    return plane
+  }
+  const b = d.rows.findIndex((r) => r.kind === 'body')
+  const rows = [...order(d.rows.slice(0, b)), d.rows[b], ...order(d.rows.slice(b + 1))]
+  if (rows.some((r, i) => r !== d.rows[i])) d.rows = rows
 }
 export function reorder(d: ProjectFile, key: string, dir: 1 | -1) {
   for (const v of directions) {

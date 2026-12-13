@@ -38,7 +38,7 @@ import {
 } from './store'
 import { info, lookup } from './render'
 import { directions, neutral, names, clamp } from './geometry'
-import { reorder } from './scene'
+import { moveGroup, reorder } from './scene'
 import { create, encode, ctx, image } from './images'
 import { desktop } from './files'
 import type { Photo, ProjectFile, Instance } from './models'
@@ -579,19 +579,8 @@ export function Inspector() {
   const move = (j: number) => {
     if (drag === undefined || drag === j) return
     edit((doc) => {
-      const r = d.rows[drag]
-      if (!exact && r.kind === 'part') {
-        const dest = d.rows[j]
-        const parts = doc.rows.filter((a) => a.kind === 'part' && a.instanceId === r.instanceId)
-        const rest = doc.rows.filter((a) => a.kind === 'body' || a.instanceId !== r.instanceId)
-        const pos = rest.findIndex((a) =>
-          dest.kind === 'body'
-            ? a.kind === 'body'
-            : a.kind === 'part' && a.instanceId === dest.instanceId,
-        )
-        rest.splice(pos + (drag < j ? 1 : 0), 0, ...parts)
-        doc.rows = rest
-      } else {
+      if (!exact) moveGroup(doc, drag, j, view)
+      else {
         const [r] = doc.rows.splice(drag, 1)
         doc.rows.splice(j, 0, r)
       }

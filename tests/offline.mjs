@@ -9,6 +9,8 @@ import { chromium } from 'playwright-core'
 import { checkBase, checkConversion } from './projects.mjs'
 import { checkCharacter } from './character.mjs'
 import { checkMovement } from './movement.mjs'
+import { checkLayerOrder } from './layers.mjs'
+import { checkSheet } from './sheet.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -79,9 +81,11 @@ try {
   await fresh.getByRole('button', { name: 'Первая примерка', exact: true }).waitFor()
   if (!process.argv[2]) {
     await checkMovement(openDemo)
+    await checkLayerOrder(openDemo)
     await checkBase(openDemo)
     await checkConversion(openDemo, browser, url, dir)
     await checkCharacter(openDemo, browser, url)
+    await checkSheet(openDemo)
   }
 } finally {
   await browser?.close()

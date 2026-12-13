@@ -13,7 +13,7 @@ export function SheetExport({ doc }: { doc: ProjectFile }) {
     notes: true,
     palette: true,
   })
-  const [sheet, ready] = useState<HTMLCanvasElement>()
+  const [sheet, ready] = useState<Awaited<ReturnType<typeof characterSheet>>>()
   const [error, fail] = useState('')
   const preview = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -22,11 +22,12 @@ export function SheetExport({ doc }: { doc: ProjectFile }) {
     ready(undefined)
     preview.current?.replaceChildren()
     void characterSheet(doc, options)
-      .then((board) => {
+      .then((result) => {
+        const { board } = result
         if (canceled) return
         board.className = 'sheetPreview'
         preview.current?.append(board)
-        ready(board)
+        ready(result)
       })
       .catch((e) => {
         if (!canceled) fail(e.message)
@@ -50,6 +51,11 @@ export function SheetExport({ doc }: { doc: ProjectFile }) {
         ))}
       </div>
       <div ref={preview} className="preview" />
+      {sheet && sheet.shortened.length > 0 && (
+        <small role="status" title={sheet.shortened.join(', ')}>
+          На листе длинные описания сокращены многоточием. В проекте текст остаётся целиком.
+        </small>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="row">
         <button className="border" onClick={() => set({ modal: 'character' })}>
@@ -57,14 +63,14 @@ export function SheetExport({ doc }: { doc: ProjectFile }) {
         </button>
         <span className="grow" />
         <small>
-          {sheet ? sheet.width + ' × ' + sheet.height + ' px' : error ? '' : 'Готовлю лист…'}
+          {sheet ? sheet.board.width + ' × ' + sheet.board.height + ' px' : error ? '' : 'Готовлю лист…'}
         </small>
         <button
           className="primary"
           disabled={!sheet}
           onClick={() =>
             job('Экспорт листа', async () => {
-              if (sheet && (await png(sheet, doc.name + ' - лист персонажа'))) {
+              if (sheet && (await png(sheet.board, doc.name + ' - лист персонажа'))) {
                 set({ modal: '' })
                 notify(desktop ? 'Лист сохранён' : 'Лист передан браузеру для скачивания')
               }
