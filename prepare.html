@@ -1,0 +1,14 @@
+<body>Рисуем…
+<script type="module">
+import {makeDemo} from './src/art.ts'
+import {pack} from './src/archive.ts'
+import {create,ctx,image} from './src/images.ts'
+window.ready=makeDemo().then(async ({base,lib})=>{
+ const result=[]
+ for(const file of [base,lib]){
+ const b=await pack(file)
+ result.push(await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(new Blob([b]))}))
+ }
+ return result
+})
+</script>

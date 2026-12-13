@@ -1,0 +1,36 @@
+publish: null
+electronLanguages: [ru, en-US]
+appId: com.clothmaker.studio
+productName: Clothmaker
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+asar: true
+extraFiles:
+  - THIRD-PARTY-NOTICES.txt
+compression: normal
+win:
+  icon: icon.ico
+  target:
+    - nsis
+    - portable
+  fileAssociations:
+    - ext: CltMProj
+      name: Clothmaker Outfit Project
+      role: Editor
+    - ext: CltMLib
+      name: Clothmaker Asset Library
+      role: Editor
+    - ext: CltMBase
+      name: Clothmaker Base
+      role: Editor
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Clothmaker-Setup-${version}.exe
+  installerLanguages: [ru_RU, en_US]
+  language: 1049
+portable:
+  artifactName: Clothmaker-Portable-${version}.exe
