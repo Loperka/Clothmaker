@@ -85,11 +85,17 @@ export function bounds(data: Uint8ClampedArray, w: number, h: number): Rect | un
       }
   if (X >= 0) return { x, y, width: X - x + 1, height: Y - y + 1 }
 }
+export function validCuts(cuts: number[], width: number) {
+  return (
+    cuts.length === 3 && cuts.every((x, i) => Number.isInteger(x) && x > (cuts[i - 1] ?? 0) && x < width)
+  )
+}
 export function layout(
   w: number,
   h: number,
   cuts = [Math.round((w * 400) / 1920), Math.round((w * 800) / 1920), Math.round((w * 1360) / 1920)],
 ) {
+  if (!validCuts(cuts, w)) throw Error('Разделители должны быть целыми пикселями по возрастанию')
   const b = [0, ...cuts, w]
   return Object.fromEntries(
     directions.map((v, i) => {

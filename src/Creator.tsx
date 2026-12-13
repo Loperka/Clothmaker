@@ -17,7 +17,7 @@ import {
   fingerprint,
   type Canvas,
 } from './images'
-import { directions, anchors, slots, names, layout, union, inferViews } from './geometry'
+import { directions, anchors, slots, names, layout, union, inferViews, validCuts } from './geometry'
 import { fresh, add, compatible } from './scene'
 import { thumbnail } from './render'
 import type { Item, Part, View, Slot, Photo, LibraryFile, BaseFile, ProjectFile } from './models'
@@ -649,7 +649,7 @@ export function BaseEditor() {
     }
   }
   async function apply() {
-    if (!src || !assets) return
+    if (!src || !assets || !valid) return
     if (!content(assets.mask))
       throw Error('Маска тела пуста. Проверьте допуск и кистью восстановите силуэт.')
     if (
@@ -673,7 +673,10 @@ export function BaseEditor() {
     b.layoutHash = await fingerprint(b)
     await useBase(b)
   }
+  const [draft, setDraft] = useState<string[]>()
   const cuts = directions.slice(1).map((v) => views[v].rect.x)
+  const fields = draft ?? cuts.map(String)
+  const valid = validCuts(fields.map(Number), src?.width ?? 0)
   return (
     <div className="stack">
       {src && assets ? (
@@ -732,26 +735,28 @@ export function BaseEditor() {
           </div>
           <div className="row">
             <span>Разделители X</span>
-            {cuts.map((x, j) => (
+            {fields.map((x, j) => (
               <input
                 type="number"
-                key={j + '-' + x}
-                defaultValue={x}
+                key={j}
+                aria-label={'Разделитель ' + (j + 1)}
+                aria-invalid={!valid}
+                step={1}
+                value={x}
+                onChange={(e) => setDraft(fields.with(j, e.target.value))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.currentTarget.blur()
                 }}
-                onBlur={(e) => {
-                  if (+e.target.value === x) return
-                  const values = cuts.slice()
-                  values[j] = Math.max(
-                    (cuts[j - 1] ?? 0) + 1,
-                    Math.min((cuts[j + 1] ?? src.width) - 1, +e.target.value),
-                  )
-                  adjust(layout(src.width, src.height, values))
+                onBlur={() => {
+                  if (!draft || !valid) return
+                  if (draft.some((n, i) => Number(n) !== cuts[i]))
+                    adjust(layout(src.width, src.height, draft.map(Number)))
+                  setDraft(undefined)
                 }}
               />
             ))}
           </div>
+          {!valid && <p role="alert">Укажите три целых числа по возрастанию от 1 до {src.width - 1}.</p>}
           <p>
             Слева направо — два профиля, анфас и спина. Сначала поставьте разделители. Их перемещение
             сбрасывает опорные точки.
@@ -809,7 +814,7 @@ export function BaseEditor() {
               </button>
             ))}
           </div>
-          <button className="primary" onClick={() => job('Создаю базу', apply)}>
+          <button className="primary" disabled={!valid} onClick={() => job('Создаю базу', apply)}>
             Применить базу
           </button>
         </>

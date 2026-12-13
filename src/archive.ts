@@ -156,9 +156,13 @@ function check(v: unknown, msg = 'Несогласованные данные д
 export async function pack(a: Archive) {
   const files: Record<string, string | Blob> = { [root[a.kind]]: JSON.stringify(a) }
   for (const ref of references(a)) files[pathFor(ref)] = await blob(ref)
-  return worker<ArrayBuffer>({ pack: files })
+  const bytes = await worker<ArrayBuffer>({ pack: files })
+  // Проверяем именно собранный ZIP до обращения к диалогу или записи на диск.
+  // Распаковщик передаёт буфер воркеру, поэтому оригинал остаётся у вызывающей стороны.
+  await unpack(bytes.slice(0), false)
+  return bytes
 }
-export async function unpack(bytes: ArrayBuffer): Promise<Archive> {
+export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive> {
   check(bytes.byteLength <= 512 << 20, 'Архив слишком большой')
   check(
     new Uint8Array(bytes)[0] === 80,
@@ -256,6 +260,6 @@ export async function unpack(bytes: ArrayBuffer): Promise<Archive> {
       }
     check(!pending.size)
   }
-  for (const [key, value] of incoming) if (!blobs.has(key)) blobs.set(key, value)
+  if (cache) for (const [key, value] of incoming) if (!blobs.has(key)) blobs.set(key, value)
   return a
 }

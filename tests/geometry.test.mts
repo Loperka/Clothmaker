@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { layout, local, neutral, delta, union, bounds, canonical } from '../src/geometry.ts'
+test('Разделители базы принимают только целые пиксели внутри листа', () => {
+  for (const x of [0, 400.5, NaN, 800, 1920])
+    assert.throws(() => layout(1920, 1080, [x, 800, 1360]), /Разделители/)
+  const views = layout(1920, 1080, [401, 800, 1360])
+  assert.equal(views.right.rect.width, 401)
+  assert.equal(views.left.rect.x, 401)
+  assert.equal(views.left.rect.width, 399)
+})
 test('Все области листа сходятся без перекрытий', () => {
   for (const size of [1920, 3840, 1755, 1031]) {
     const vs = Object.values(layout(size, 1080))
