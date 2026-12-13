@@ -11,7 +11,17 @@ import { directions, delta } from './geometry'
 import basePath from './data/Forma.CltMBase?url&inline'
 import libPath from './data/Kontur.CltMLib?url&inline'
 export type Modal =
-  'library' | 'creator' | 'export' | 'base' | 'close' | 'help' | 'recover' | 'rename' | ''
+  | 'library'
+  | 'creator'
+  | 'export'
+  | 'character'
+  | 'sheet'
+  | 'base'
+  | 'close'
+  | 'help'
+  | 'recover'
+  | 'rename'
+  | ''
 export type Tool = 'move' | 'erase' | 'restore'
 type Preferences = { off: string[]; favorites: string[]; libraries: string[]; base?: string }
 type Recovery = { doc: ProjectFile; copyOf?: string }

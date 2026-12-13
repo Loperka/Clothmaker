@@ -24,9 +24,13 @@ import { compose, mannequin, type Mode } from './render'
 import type { View, ProjectFile } from './models'
 import { openPicker } from './App'
 import { Creator, BaseEditor } from './Creator'
+import { CharacterPanel } from './CharacterPanel'
+import { SheetExport } from './SheetExport'
 import { compatible } from './scene'
 const close = () => set({ modal: '' })
 const titles = {
+  character: 'Персонаж',
+  sheet: 'Экспорт',
   base: 'Манекен',
   creator: 'Создание библиотеки',
   export: 'Экспорт',
@@ -75,7 +79,7 @@ export function Preview({
 }
 function Export() {
   const { doc, view } = useStudio()
-  const [kind, pick] = useState('look'),
+  const [kind, pick] = useState(get().modal === 'sheet' ? 'character' : 'look'),
     [target, show] = useState(view),
     [mode, color] = useState<Mode>('color'),
     [cut, mask] = useState(true)
@@ -103,15 +107,26 @@ function Export() {
         notify('Экспорт завершён')
       }
     })
+  const picker = (
+    <select aria-label="Что экспортировать" value={kind} onChange={(e) => pick(e.target.value)}>
+      <option value="look">Образ • PNG</option>
+      <option value="character">Лист персонажа • PNG</option>
+      <option value="clothes">Только одежда • PNG</option>
+      <option value="mood">Лист референсов • PNG</option>
+      <option value="template">Шаблон для рисования • PNG</option>
+      <option value="base">База с разметкой • .CltMBase</option>
+    </select>
+  )
+  if (kind === 'character')
+    return (
+      <div className="stack">
+        {picker}
+        <SheetExport doc={doc} />
+      </div>
+    )
   return (
     <div className="stack">
-      <select aria-label="Что экспортировать" value={kind} onChange={(e) => pick(e.target.value)}>
-        <option value="look">Образ • PNG</option>
-        <option value="clothes">Только одежда • PNG</option>
-        <option value="mood">Лист референсов • PNG</option>
-        <option value="template">Шаблон для рисования • PNG</option>
-        <option value="base">База с разметкой • .CltMBase</option>
-      </select>
+      {picker}
       {normal && (
         <div className="row">
           <select value={target} onChange={(e) => show(e.target.value as View | 'all')}>
@@ -184,7 +199,8 @@ export function Dialogs() {
           </button>
         </div>
         <div className="inside">
-          {modal === 'export' && <Export />}
+          {(modal === 'export' || modal === 'sheet') && <Export />}
+          {modal === 'character' && <CharacterPanel />}
           {modal === 'rename' && (
             <form
               className="row"

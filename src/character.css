@@ -1,0 +1,174 @@
+.dialog.character {
+  width: min(1020px, 95vw);
+}
+.profileLayout {
+  display: grid;
+  grid-template-columns: minmax(190px, 24%) minmax(0, 1fr);
+  gap: 26px;
+  height: min(620px, calc(92vh - 112px));
+  min-height: 400px;
+}
+.profileLayout .profilePortrait {
+  gap: 10px;
+  min-height: 0;
+}
+.profilePortrait .preview {
+  background: #e9e4dc;
+  padding: 12px 4px;
+  flex: 1;
+  align-items: center;
+}
+.profilePortrait .preview canvas {
+  max-height: 100%;
+}
+.profilePortrait h2 {
+  overflow-wrap: anywhere;
+  max-height: 3em;
+  overflow: auto;
+}
+.profilePortrait small,
+.profileBody small {
+  line-height: 1.55;
+}
+.profileContent,
+.profileBody {
+  min-width: 0;
+  min-height: 0;
+}
+.profileContent .seg {
+  flex: none;
+}
+.profileBody {
+  overflow-y: auto;
+  padding: 2px 7px 4px 2px;
+}
+.profileField {
+  display: grid;
+  gap: 6px;
+  font-weight: 650;
+}
+.profileField textarea {
+  resize: vertical;
+  min-height: 60px;
+  white-space: pre-wrap;
+  font-weight: 500;
+}
+.profileGrid,
+.portraitGrid,
+.nameSearch {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.nameSearch {
+  grid-template-columns: 1.4fr 1fr 1.2fr;
+}
+.nameList {
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  min-height: 165px;
+  padding-right: 4px;
+}
+.nameList article,
+.suggestion {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #18181f;
+  border: 1px solid #343440;
+}
+.nameActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin-bottom: 7px;
+}
+.nameActions small {
+  min-width: 66px;
+}
+.nameActions button {
+  padding: 4px 10px;
+}
+.nameList summary {
+  color: #b8afff;
+  font-size: 11px;
+}
+.nameList code {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: 12px;
+}
+.profileGrid .suggestion {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.suggestion strong {
+  color: #c0b6ff;
+}
+.portraitGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.portraitTile > button {
+  width: 100%;
+  height: clamp(120px, 22vh, 195px);
+  flex-direction: column;
+  border: 1px dashed #575469;
+  background: #18181f;
+  padding: 6px;
+}
+.portraitTile > button:hover {
+  border-color: var(--accent);
+  background: #28253e;
+}
+.portraitTile > button svg.lucide {
+  color: #b8afff;
+  width: 27px;
+  height: 27px;
+}
+.portraitTile img {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.portraitTile .row {
+  height: 34px;
+}
+.dialog.sheet,
+.dialog.export:has(.sheetOptions) {
+  width: min(900px, 94vw);
+}
+.sheetOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sheetOptions label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sheetPreview {
+  max-width: 100%;
+  max-height: min(52vh, 570px);
+  object-fit: contain;
+}
+@media (max-width: 1180px) {
+  header .characterButton {
+    padding-inline: 8px;
+  }
+  header .brand {
+    padding-right: 10px;
+  }
+  header .file strong {
+    max-width: 13vw;
+  }
+}
+@media (max-width: 1040px) {
+  header .characterButton {
+    gap: 0;
+  }
+}

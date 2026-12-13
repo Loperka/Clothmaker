@@ -7,6 +7,7 @@ import { unzipSync } from 'fflate'
 import JSZip from 'jszip'
 import { chromium } from 'playwright-core'
 import { checkBase, checkConversion } from './projects.mjs'
+import { checkCharacter } from './character.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -78,6 +79,7 @@ try {
   if (!process.argv[2]) {
     await checkBase(openDemo)
     await checkConversion(openDemo, browser, url, dir)
+    await checkCharacter(openDemo, browser, url)
   }
 } finally {
   await browser?.close()

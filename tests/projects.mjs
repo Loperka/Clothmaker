@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import JSZip from 'jszip'
 
-const button = (page, name) => page.getByRole('button', { name, exact: true })
-async function pick(page, name, file) {
+export const button = (page, name) => page.getByRole('button', { name, exact: true })
+export async function pick(page, name, file) {
   const [input] = await Promise.all([page.waitForEvent('filechooser'), button(page, name).click()])
   await input.setFiles(file)
 }
-async function save(page) {
+export async function save(page) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     button(page, 'Сохранить').click(),
@@ -19,7 +19,7 @@ async function save(page) {
   const doc = JSON.parse(await zip.file('project.json').async('text'))
   return { file: { name: download.suggestedFilename(), buffer, mimeType: 'application/zip' }, doc, zip }
 }
-async function open(page, file) {
+export async function open(page, file) {
   await page.getByTitle('Меню проекта').click()
   await pick(page, /Открыть файл/, file)
 }
@@ -58,7 +58,7 @@ async function changeManifest(zip, doc) {
   }
 }
 
-async function isolated(browser, url, init) {
+export async function isolated(browser, url, init) {
   const page = await browser.newPage({ offline: true, serviceWorkers: 'block' })
   if (init) await page.addInitScript(init)
   await page.goto(url)

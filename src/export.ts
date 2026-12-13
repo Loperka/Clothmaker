@@ -4,7 +4,7 @@ import { palette, refs } from './Inspector'
 import { save } from './files'
 import type { ProjectFile, View } from './models'
 import { names } from './geometry'
-const png = async (c: Canvas, title: string) =>
+export const png = async (c: Canvas, title: string) =>
   save(title + '.png', await (await encode(c)).arrayBuffer())
 export async function sheet(d: ProjectFile, v?: View, mode: Mode = 'color', clothes?: 'all' | 'cut') {
   return png(

@@ -25,6 +25,7 @@ import {
   LibraryBig,
   Menu,
   ImageIcon,
+  UserRound,
 } from 'lucide-react'
 import {
   activePacks,
@@ -147,6 +148,15 @@ function Header() {
       </div>
       <div className="grow" />
       <button
+        className="accent characterButton"
+        aria-label="Персонаж"
+        title="Персонаж"
+        onClick={() => set({ modal: 'character' })}
+      >
+        <UserRound />
+        <span>Персонаж</span>
+      </button>
+      <button
         className="icon"
         title="Отменить (Ctrl Z)"
         disabled={!s.past.length}
@@ -164,6 +174,7 @@ function Header() {
       </button>
       <b />
       <button
+        aria-label="Сохранить"
         title="Сохранить проект (Ctrl S)"
         onClick={() => job('Сохраняю проект', () => saveProject())}
       >

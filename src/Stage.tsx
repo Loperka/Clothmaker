@@ -102,7 +102,7 @@ export function Stage() {
       cancelAnimationFrame(call)
       current.current++
     }
-  }, [d, mode, w, h, stroke])
+  }, [d.base, d.instances, d.snapshots, d.rows, mode, w, h, stroke])
   const point = (e: { clientX: number; clientY: number }) => {
     const r = paper.current!.getBoundingClientRect()
     return {
