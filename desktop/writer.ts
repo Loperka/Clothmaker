@@ -6,14 +6,20 @@ export function withExtension(file: string, extension: string) {
   return extname(file).toLowerCase() === extension.toLowerCase() ? file : file + extension
 }
 
-export async function writeAtomic(file: string, bytes: Uint8Array, backup = false, copyOf?: string) {
+export async function writeAtomic(
+  file: string,
+  bytes: Uint8Array,
+  backup = false,
+  copyOf?: string,
+  requireNew = false,
+) {
   if (copyOf && basename(file).normalize().toLowerCase() === basename(copyOf).normalize().toLowerCase())
     throw Error('Для копии проекта выберите другое имя')
   const temp = file + '.' + randomUUID() + '.part'
   try {
     await writeFile(temp, bytes, { flush: true })
     if ((await stat(temp)).size !== bytes.byteLength) throw Error('Не удалось записать файл целиком')
-    if (copyOf) {
+    if (copyOf || requireNew) {
       // Публикуем готовые байты одним действием. Существующий путь нельзя заменить,
       // даже если файл появился после закрытия системного диалога.
       try {

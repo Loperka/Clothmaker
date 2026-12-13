@@ -15,6 +15,7 @@ import {
   choose,
   edit,
   get,
+  job,
   notify,
   randomize,
   set,
@@ -65,6 +66,7 @@ export function Stage() {
       if (
         e.code !== 'Space' ||
         e.isComposing ||
+        get().busy ||
         get().modal ||
         /INPUT|TEXTAREA|SELECT/.test(el?.tagName) ||
         el?.isContentEditable
@@ -154,11 +156,16 @@ export function Stage() {
       last: PointerEvent | undefined,
       perform: ((q: PointerEvent, finish: boolean) => void) | undefined
     moving.current = true
+    // Hit testing and strokes can resolve after switching projects or looks.
+    let gestureDoc = d
+    const currentScene = () => get().currentSession === s.currentSession && get().doc === gestureDoc
     function drag(q: PointerEvent) {
+      if (!currentScene()) return cancel()
       last = q
       perform?.(q, false)
     }
     function finish(q: PointerEvent) {
+      if (!currentScene()) return cancel()
       clear()
       ended = true
       last = q
@@ -167,7 +174,7 @@ export function Stage() {
     function cancel() {
       aborted = true
       clear()
-      set({ doc: d })
+      if (currentScene()) set({ doc: d })
       trace(undefined)
     }
     function key(q: KeyboardEvent) {
@@ -214,7 +221,7 @@ export function Stage() {
           c = create(p.rect.width, p.rect.height),
           g = ctx(c)
         if (part.mask) g.drawImage(await image(part.mask), 0, 0)
-        if (aborted) return
+        if (aborted || !currentScene()) return
         set({ focus: v!, detail: p.id })
         let prev = maskPoint(d, part, origin)
         g.lineCap = 'round'
@@ -233,18 +240,19 @@ export function Stage() {
         bind((q, done) => {
           paint(maskPoint(d, part, point(q)))
           if (done)
-            void raster(c).then((mask) => {
+            void job('Сохраняю маску', async () => {
+              const mask = await raster(c)
+              if (!currentScene()) return
               edit((a) => {
                 const r = a.rows.find((r) => r.kind === 'part' && rowKey(r) === rowKey(part))
                 if (r?.kind === 'part') r.mask = mask
               })
-              trace(undefined)
-            })
+            }).finally(() => trace(undefined))
         })
         return
       }
       const part = handle ? target : await hit(d, origin, v!)
-      if (aborted) return
+      if (aborted || !currentScene()) return
       if (!part) {
         choose('')
         return
@@ -281,6 +289,7 @@ export function Stage() {
           return
         }
         transformTo(part.view, next, d, !done)
+        gestureDoc = get().doc
       })
     }
     void prepare().catch((err) => {

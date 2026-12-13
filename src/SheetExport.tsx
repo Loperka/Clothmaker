@@ -5,6 +5,7 @@ import { characterSheet, sections, type SheetOptions } from './characterSheet'
 import { job, set, notify } from './store'
 import { png } from './export'
 import { desktop } from './files'
+import { exportName } from './looks'
 
 export function SheetExport({ doc }: { doc: ProjectFile }) {
   const [options, change] = useState<SheetOptions>({
@@ -70,7 +71,7 @@ export function SheetExport({ doc }: { doc: ProjectFile }) {
           disabled={!sheet}
           onClick={() =>
             job('Экспорт листа', async () => {
-              if (sheet && (await png(sheet.board, doc.name + ' - лист персонажа'))) {
+              if (sheet && (await png(sheet.board, exportName(doc) + ' - лист персонажа'))) {
                 set({ modal: '' })
                 notify(desktop ? 'Лист сохранён' : 'Лист передан браузеру для скачивания')
               }

@@ -1,9 +1,10 @@
 import WorkerZip from './zip.worker?worker&inline'
 import { references, pathFor, blob, blobs, hash, fingerprint } from './images'
-import type { BaseFile, ProjectFile, LibraryFile, LegacyProject } from './models'
+import type { BaseFile, ProjectFile, LibraryFile, LegacyProject, ImageRef, NamedProject } from './models'
 import { characterSchema, imageRef } from './character'
 import { directions } from './geometry'
 import { compatible } from './fit'
+import { lookNameLimit, maxLooks, normalizedName } from './looks'
 import { z } from 'zod'
 export type Archive = ProjectFile | LibraryFile | BaseFile
 export const ext = { base: 'CltMBase', library: 'CltMLib', project: 'CltMProj' }
@@ -138,13 +139,33 @@ const legacy = z.strictObject({
   ),
 })
 const project = legacy.extend({ formatVersion: z.literal('2.1'), character: characterSchema })
+const lookInfo = z.strictObject({
+  id: key,
+  name: z.string().trim().min(1).max(lookNameLimit),
+})
+const outfit = lookInfo.extend({
+  snapshots: legacy.shape.snapshots,
+  instances: legacy.shape.instances,
+  rows: legacy.shape.rows,
+})
+const named = project.extend({
+  formatVersion: z.literal('2.2'),
+  activeLook: lookInfo,
+  otherLooks: z
+    .array(outfit)
+    .min(1)
+    .max(maxLooks - 1),
+})
 const asset = z.discriminatedUnion('kind', [base, lib])
 export function parseProject(data: unknown): LegacyProject | ProjectFile {
   const version = (data as { formatVersion?: string } | null)?.formatVersion
-  check(version === '2.0' || version === '2.1', 'Поддерживаются проекты версий 2.0 и 2.1')
+  check(
+    version === '2.0' || version === '2.1' || version === '2.2',
+    'Поддерживаются проекты версий 2.0, 2.1 и 2.2',
+  )
   if (version === '2.0')
     check(!('character' in (data as object)), 'Карточку персонажа нельзя открыть как проект 2.0')
-  const result = (version === '2.1' ? project : legacy).safeParse(data)
+  const result = (version === '2.2' ? named : version === '2.1' ? project : legacy).safeParse(data)
   check(result.success, 'Некорректное описание проекта: ' + result.error?.issues[0]?.path.join('.'))
   return result.data
 }
@@ -202,14 +223,39 @@ export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive 
       'Повреждён или отсутствует ресурс ' + ref.hash.slice(0, 8),
     )
     const d = new DataView(content.buffer)
-    if (ref.mime === 'image/png')
-      check(
-        d.getUint32(0) === 0x89504e47 && d.getUint32(16) * d.getUint32(20) <= 32000000,
-        'Недопустимый PNG',
-      )
-    else check(d.getUint32(0) === 0x52494646 && d.getUint32(8) === 0x57454250, 'Недопустимый WebP')
+    checkHeader(ref, d)
     incoming.set(ref.hash, new Blob([content], { type: ref.mime }))
   }
+  await checkContents(a, files)
+  if (cache) for (const [key, value] of incoming) if (!blobs.has(key)) blobs.set(key, value)
+  return a
+}
+
+function checkHeader(ref: ImageRef, d: DataView) {
+  if (ref.mime === 'image/png')
+    check(
+      d.getUint32(0) === 0x89504e47 && d.getUint32(16) * d.getUint32(20) <= 32000000,
+      'Недопустимый PNG',
+    )
+  else check(d.getUint32(0) === 0x52494646 && d.getUint32(8) === 0x57454250, 'Недопустимый WebP')
+}
+
+// Local recovery already checks resource hashes in files.load(). Validate
+// the same layout, scene graph and PNG dimensions as a portable archive,
+// including inactive outfits, without re-packing all the bitmaps on boot.
+export async function validateNamedRecovery(doc: NamedProject) {
+  const headers: Record<string, Uint8Array<ArrayBuffer>> = {}
+  for (const ref of references(doc)) {
+    const raw = await (await blob(ref)).slice(0, 24).arrayBuffer()
+    checkHeader(ref, new DataView(raw))
+    headers[pathFor(ref)] = new Uint8Array(raw)
+  }
+  await checkContents(doc, headers)
+}
+async function checkContents(
+  a: Archive | LegacyProject,
+  files: Record<string, Uint8Array<ArrayBuffer>>,
+) {
   function pngSize(r: { hash: string }, w: number, h: number) {
     const data = files['blobs/' + r.hash + '.png']
     check(data, 'Требуется PNG')
@@ -228,7 +274,8 @@ export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive 
     }
     check(x === b.canvas.width && x * b.canvas.height <= 32000000)
   }
-  const items = a.kind === 'base' ? [] : a.kind === 'library' ? a.items : a.snapshots.map((s) => s.item)
+  const scenes = a.kind !== 'project' ? [] : a.formatVersion === '2.2' ? [a, ...a.otherLooks] : [a]
+  const items = a.kind === 'library' ? a.items : scenes.flatMap((s) => s.snapshots.map((p) => p.item))
   for (const it of items) {
     check(Object.keys(it.views).length)
     for (const view of Object.values(it.views))
@@ -248,14 +295,26 @@ export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive 
       }
   }
   if (a.kind === 'library') check(new Set(a.items.map((i) => i.id)).size === a.items.length)
-  if (a.kind === 'project') {
+  if (a.kind !== 'project') return
+  if (a.formatVersion === '2.2') {
+    const labels = [a.activeLook, ...a.otherLooks]
+    check(new Set(labels.map((l) => l.id)).size === labels.length)
+    check(new Set(labels.map((l) => normalizedName(l.name))).size === labels.length)
+    // Keep selections, pending gestures and local keys unambiguous across looks.
+    const allInstances = scenes.flatMap((s) => s.instances.map((i) => i.id))
+    const allSnapshots = scenes.flatMap((s) => s.snapshots.map((i) => i.id))
+    check(new Set(allInstances).size === allInstances.length)
+    check(new Set(allSnapshots).size === allSnapshots.length)
+  }
+  for (const scene of scenes) {
     const pending = new Set<string>()
-    check(new Set(a.instances.map((i) => i.id)).size === a.instances.length)
-    check(new Set(a.snapshots.map((s) => s.id)).size === a.snapshots.length)
+    check(new Set(scene.instances.map((i) => i.id)).size === scene.instances.length)
+    check(new Set(scene.snapshots.map((s) => s.id)).size === scene.snapshots.length)
+    if (a.formatVersion === '2.2') check(scene.snapshots.every((s) => compatible(s.from, a.base)))
     const sizes = new Map<string, { width: number; height: number }>()
 
-    for (const i of a.instances) {
-      const s = a.snapshots.find((s) => s.id === i.snapshotId)
+    for (const i of scene.instances) {
+      const s = scene.snapshots.find((s) => s.id === i.snapshotId)
       check(s && compatible(s.from, a.base))
       for (const v of directions)
         if (s.item.views[v]) {
@@ -268,15 +327,16 @@ export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive 
           }
         }
     }
-    check(a.rows.filter((r) => r.kind === 'body').length === 1)
-    for (const r of a.rows)
+    check(scene.rows.filter((r) => r.kind === 'body').length === 1)
+    for (const r of scene.rows)
       if (r.kind === 'part') {
         const k = r.instanceId + r.view + r.partId
         check(pending.delete(k))
-        if (r.mask) pngSize(r.mask, sizes.get(k)!.width, sizes.get(k)!.height)
+        if (r.mask) {
+          check(r.mask.mime === 'image/png')
+          pngSize(r.mask, sizes.get(k)!.width, sizes.get(k)!.height)
+        }
       }
     check(!pending.size)
   }
-  if (cache) for (const [key, value] of incoming) if (!blobs.has(key)) blobs.set(key, value)
-  return a
 }

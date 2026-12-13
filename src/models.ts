@@ -103,7 +103,15 @@ export type LegacyProject = Header<'project'> & {
   rows: Row[]
   preview: ImageRef
 }
-export type ProjectFile = Omit<LegacyProject, 'formatVersion'> & {
+export type SingleProject = Omit<LegacyProject, 'formatVersion'> & {
   formatVersion: '2.1'
   character: import('./character').Character
 }
+export type OutfitScene = Pick<LegacyProject, 'snapshots' | 'instances' | 'rows'>
+export type LookInfo = { id: Id; name: string }
+export type NamedProject = Omit<SingleProject, 'formatVersion'> & {
+  formatVersion: '2.2'
+  activeLook: LookInfo
+  otherLooks: (LookInfo & OutfitScene)[]
+}
+export type ProjectFile = SingleProject | NamedProject

@@ -8,6 +8,8 @@ on:
       - desktop/**
       - src/**
       - tests/desktop-save.mjs
+      - tests/desktop-session.mjs
+      - tests/desktop-looks.mjs
       - tests/projects.mjs
       - tests/writer.test.mts
       - electron.vite.config.ts
@@ -45,3 +47,4 @@ jobs:
       - run: npm run build
       - run: node --experimental-strip-types --test tests/writer.test.mts
       - run: node tests/desktop-save.mjs
+      - run: node tests/desktop-looks.mjs

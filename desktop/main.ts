@@ -89,29 +89,39 @@ async function start() {
     return writeAtomic(storagePath(key), buf)
   })
   handle('forget', (key) => unlink(storagePath(key)).catch(() => {}))
-  handle('save', async (name: string, buf: Uint8Array, reuse: boolean, copyOf?: string) => {
-    if (!(buf instanceof Uint8Array) || !/^\.(cltmproj|cltmlib|cltmbase|png)$/i.test(extname(name)))
-      throw Error('Тип файла не поддерживается')
-    const project = /\.cltmproj$/i.test(name)
-    const generation = projectGeneration
-    const extension = extname(name).slice(1)
-    let file = project && reuse && !copyOf ? active : ''
-    if (!file) {
-      const res = await dialog.showSaveDialog(win!, {
-        defaultPath: basename(name),
-        filters: [{ name: extension, extensions: [extension] }],
-      })
-      if (res.canceled || !res.filePath || (project && generation !== projectGeneration)) return false
-      file = withExtension(res.filePath, '.' + extension)
-    }
-    await writeAtomic(file, buf, project, copyOf)
-    if (project) {
-      // Do not reattach the previous file to the new document after an atomic write.
-      if (generation !== projectGeneration) return false
-      active = file
-    }
-    return true
-  })
+  handle(
+    'save',
+    async (
+      name: string,
+      buf: Uint8Array,
+      reuse: boolean,
+      copyOf?: string,
+      protectNewTarget?: boolean,
+    ) => {
+      if (!(buf instanceof Uint8Array) || !/^\.(cltmproj|cltmlib|cltmbase|png)$/i.test(extname(name)))
+        throw Error('Тип файла не поддерживается')
+      const project = /\.cltmproj$/i.test(name)
+      const generation = projectGeneration
+      const extension = extname(name).slice(1)
+      let file = project && reuse && !copyOf ? active : ''
+      const requireNew = project && !!protectNewTarget && !file
+      if (!file) {
+        const res = await dialog.showSaveDialog(win!, {
+          defaultPath: basename(name),
+          filters: [{ name: extension, extensions: [extension] }],
+        })
+        if (res.canceled || !res.filePath || (project && generation !== projectGeneration)) return false
+        file = withExtension(res.filePath, '.' + extension)
+      }
+      await writeAtomic(file, buf, project, copyOf, requireNew)
+      if (project) {
+        // Do not reattach the previous file to the new document after an atomic write.
+        if (generation !== projectGeneration) return false
+        active = file
+      }
+      return true
+    },
+  )
   handle('photo', (buf) => {
     const img = nativeImage.createFromBuffer(Buffer.from(buf))
     if (img.isEmpty()) throw Error('Не удалось открыть фото')
@@ -128,7 +138,8 @@ async function start() {
     loaded = true
     void flush()
   })
-  handle('close', () => {
+  handle('close', (discard?: boolean) => {
+    if (dirty && discard !== true) return
     canClose = true
     win?.close()
   })

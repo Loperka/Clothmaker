@@ -46,7 +46,7 @@ async function exportSheet(page) {
 async function checkBaseSwitch(openDemo) {
   const page = await openDemo()
   await page.getByTitle('Меню проекта').click()
-  await click(page, /Новый образ/)
+  await click(page, /Новый проект/)
   await click(page, 'Персонаж')
   await field(page, 'Имя').fill('Без костюма')
   await click(page, 'К гардеробу')

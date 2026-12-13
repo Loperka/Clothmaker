@@ -18,6 +18,12 @@ test('Конвертация требует новое имя и не замен
   await writeFile(join(dir, 'Другой.CltMProj'), 'важно')
   await assert.rejects(publish('Другой'), /уже существует/)
   assert.equal(await readFile(join(dir, 'Другой.CltMProj'), 'utf8'), 'важно')
+  // A named project opened again has no active destination yet. Save As
+  // must not allow replacing an older single-look file under any name.
+  await assert.rejects(
+    writeAtomic(original, Buffer.from('2.2'), true, undefined, true),
+    /уже существует/,
+  )
   await publish('Копия')
   assert.equal(await readFile(original, 'utf8'), '2.0')
   assert.equal(await readFile(copy, 'utf8'), '2.1')

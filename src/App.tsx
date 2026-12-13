@@ -48,6 +48,7 @@ import {
   wear,
 } from './store'
 import { fresh } from './scene'
+import { LookSwitcher } from './LookSwitcher'
 import { desktop } from './files'
 import { slots, directions } from './geometry'
 import type { Slot } from './models'
@@ -78,7 +79,7 @@ function Header() {
     return () => window.removeEventListener('pointerdown', close)
   }, [])
   return (
-    <header>
+    <header inert={!!s.busy}>
       <div className="brand">
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
           <path fill="#aaa0ff" d="M1 8 16 1l15 7-15 7z" />
@@ -104,7 +105,7 @@ function Header() {
               }}
             >
               <FilePlus2 />
-              Новый образ<kbd>Ctrl N</kbd>
+              Новый проект<kbd>Ctrl N</kbd>
             </button>
             <button onClick={() => openPicker()}>
               <FolderOpen />
@@ -229,6 +230,7 @@ function Wardrobe() {
           <Star fill={fav ? 'currentColor' : 'none'} />
         </button>
       </div>
+      <LookSwitcher />
       <div className="search">
         <Search />
         <input placeholder="Найти вещь" value={query} onChange={(e) => search(e.target.value)} />
@@ -380,7 +382,12 @@ function Wardrobe() {
 function shortcuts(e: KeyboardEvent) {
   const s = get()
   const el = e.target as HTMLElement
-  if (!s.doc || s.busy || e.isComposing) return
+  if (!s.doc || e.isComposing) return
+  if (s.busy) {
+    if (['Tab', 'Space', 'Enter'].includes(e.code) || ((e.ctrlKey || e.metaKey) && e.code === 'KeyS'))
+      e.preventDefault()
+    return
+  }
   if (e.code === 'Escape') {
     if (s.modal) {
       set({ modal: '' })
@@ -399,9 +406,14 @@ function shortcuts(e: KeyboardEvent) {
     void job('Сохраняю проект', () => saveProject(e.shiftKey))
     return
   }
-  if (s.modal || /INPUT|SELECT|TEXTAREA/.test(el.tagName) || el.isContentEditable) return
-  const ctrl = e.ctrlKey || e.metaKey,
-    dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0,
+  const ctrl = e.ctrlKey || e.metaKey
+  // Arrow keys belong to the native outfit list. Saving and undoing a look
+  // change must still work without moving focus back onto the canvas.
+  const outfitCommand =
+    ctrl && !e.altKey && el.matches('select[data-outfit]') && ['KeyS', 'KeyZ', 'KeyY'].includes(e.code)
+  if (s.modal || (!outfitCommand && /INPUT|SELECT|TEXTAREA/.test(el.tagName)) || el.isContentEditable)
+    return
+  const dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0,
     dy = e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0
   if (ctrl) {
     if (e.code === 'KeyS') job('Сохраняю проект', () => saveProject(e.shiftKey))
@@ -442,7 +454,9 @@ export function App() {
         e.returnValue = ''
       }
     }
-    const close = desktop?.onClose(() => set({ modal: 'close' })),
+    const close = desktop?.onClose(() => {
+        if (!get().busy) set({ modal: 'close' })
+      }),
       opened = desktop?.onOpen((name, bytes) => {
         void job('Открываю файл', () => open(new Uint8Array(bytes).buffer, name))
       })
@@ -467,12 +481,12 @@ export function App() {
       }}
     >
       <Header />
-      <div className="workspace">
+      <div className="workspace" inert={!!s.busy}>
         {!s.collapsed && <Wardrobe />}
         <Stage />
         {!s.collapsed && <Inspector />}
       </div>
-      <footer>
+      <footer inert={!!s.busy}>
         <button onClick={() => set({ collapsed: !s.collapsed })} title="Свернуть панели (Tab)">
           <PanelLeft />
           {s.collapsed ? 'Показать панели' : 'Панели'}
@@ -489,6 +503,7 @@ export function App() {
         ) : (
           <>
             <i />
+            {s.doc.formatVersion === '2.2' ? '2.2 · ' + (s.doc.otherLooks.length + 1) + ' обр. · ' : ''}
             {s.copyOf ? 'Копия · 2.1' : s.doc !== s.saved ? 'Есть изменения' : 'Готово'}
           </>
         )}
@@ -500,7 +515,7 @@ export function App() {
       </footer>
       {s.modal && <Dialogs />}
       {s.busy && (
-        <div className="veil busy">
+        <div className="veil busy" role="status">
           <div>
             <LoaderCircle />
             {s.busy}
@@ -508,7 +523,7 @@ export function App() {
         </div>
       )}
       {s.message && (
-        <button className="toast" onClick={() => set({ message: '' })}>
+        <button className="toast" inert={!!s.busy} onClick={() => set({ message: '' })}>
           {s.message}
           <X />
         </button>

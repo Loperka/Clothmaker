@@ -27,6 +27,7 @@ import { openPicker } from './App'
 import { Creator, BaseEditor } from './Creator'
 import { CharacterPanel } from './CharacterPanel'
 import { SheetExport } from './SheetExport'
+import { LookDialog } from './LookSwitcher'
 import { compatible } from './scene'
 const close = () => set({ modal: '' })
 const titles = {
@@ -40,6 +41,7 @@ const titles = {
   close: 'Сохранить изменения?',
   recover: 'Резервные копии',
   rename: 'Название проекта',
+  looks: 'Образы персонажа',
   '': '',
 }
 export function Preview({
@@ -109,14 +111,19 @@ function Export() {
       }
     })
   const picker = (
-    <select aria-label="Что экспортировать" value={kind} onChange={(e) => pick(e.target.value)}>
-      <option value="look">Образ • PNG</option>
-      <option value="character">Лист персонажа • PNG</option>
-      <option value="clothes">Только одежда • PNG</option>
-      <option value="mood">Лист референсов • PNG</option>
-      <option value="template">Шаблон для рисования • PNG</option>
-      <option value="base">База с разметкой • .CltMBase</option>
-    </select>
+    <>
+      {doc.formatVersion === '2.2' && !['template', 'base'].includes(kind) && (
+        <h3>Образ: {doc.activeLook.name}</h3>
+      )}
+      <select aria-label="Что экспортировать" value={kind} onChange={(e) => pick(e.target.value)}>
+        <option value="look">Образ • PNG</option>
+        <option value="character">Лист персонажа • PNG</option>
+        <option value="clothes">Только одежда • PNG</option>
+        <option value="mood">Лист референсов • PNG</option>
+        <option value="template">Шаблон для рисования • PNG</option>
+        <option value="base">База с разметкой • .CltMBase</option>
+      </select>
+    </>
   )
   if (kind === 'character')
     return (
@@ -175,12 +182,13 @@ function Export() {
   )
 }
 export function Dialogs() {
-  const { doc, modal, recovery, packs, prefs, starter } = useStudio()
+  const { doc, modal, recovery, packs, prefs, starter, busy, currentSession } = useStudio()
   const [name, rename] = useState(doc.name)
   const ref = useRef<HTMLDivElement>(null)
   return (
     <div
       className="veil"
+      inert={!!busy}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && modal !== 'creator' && modal !== 'base') close()
       }}
@@ -195,7 +203,7 @@ export function Dialogs() {
         <div className="dialogTitle row">
           <h2>{titles[modal]}</h2>
           <span className="grow" />
-          {get().downloaded === doc && get().saved !== doc && (
+          {modal !== 'looks' && get().downloaded === doc && get().saved !== doc && (
             <button className="accent" onClick={() => job('Подтверждение', confirmDownload)}>
               Файл скачан
             </button>
@@ -207,6 +215,7 @@ export function Dialogs() {
         <div className="inside">
           {(modal === 'export' || modal === 'sheet') && <Export />}
           {modal === 'character' && <CharacterPanel />}
+          {modal === 'looks' && <LookDialog />}
           {modal === 'rename' && (
             <form
               className="row"
@@ -271,24 +280,26 @@ export function Dialogs() {
             <div className="stack">
               {!recovery.length && (
                 <p>
-                  Здесь появятся три последние автокопии. Первая создаётся через две секунды после
-                  правки.
+                  Здесь появятся последние автокопии. Первая создаётся через две секунды после правки.
                 </p>
               )}
-              {recovery.map(({ doc: r, copyOf }, j) => (
+              {recovery.map(({ doc: r, copyOf, sourceFile }, j) => (
                 <div className="row pack" key={j}>
                   <div className="grow">
                     <h3>{r.name}</h3>
                     <small>
-                      {new Date(r.savedAt).toLocaleString('ru')} · {r.instances.length} слоёв ·{' '}
-                      {Object.keys(r.character.portraits).length} портретов
+                      {new Date(r.savedAt).toLocaleString('ru')} ·{' '}
+                      {r.formatVersion === '2.2'
+                        ? 'Образов: ' + (r.otherLooks.length + 1) + ' · ' + r.activeLook.name
+                        : r.instances.length + ' слоёв'}{' '}
+                      · {Object.keys(r.character.portraits).length} портретов
                     </small>
                   </div>
                   <button
                     className="border"
                     onClick={() => {
                       if (get().doc === get().saved || confirm('Заменить текущую сцену?'))
-                        replace(r, true, copyOf)
+                        replace(r, true, copyOf, { sourceFile })
                     }}
                   >
                     <Undo2 />
@@ -298,7 +309,7 @@ export function Dialogs() {
               ))}
               <button
                 onClick={() => {
-                  void dismissRecovery()
+                  void dismissRecovery('all')
                   close()
                 }}
               >
@@ -314,7 +325,8 @@ export function Dialogs() {
                   onClick={() =>
                     job('Закрываю', async () => {
                       await dismissRecovery()
-                      await desktop?.close()
+                      if (get().doc === doc && get().currentSession === currentSession)
+                        await desktop?.close(true)
                     })
                   }
                 >
@@ -325,7 +337,13 @@ export function Dialogs() {
                   className="primary"
                   onClick={() =>
                     job('Сохраняю', async () => {
-                      if (await saveProject()) await desktop?.close()
+                      if (
+                        (await saveProject()) &&
+                        get().doc === doc &&
+                        get().saved === doc &&
+                        get().currentSession === currentSession
+                      )
+                        await desktop?.close()
                     })
                   }
                 >
@@ -343,6 +361,12 @@ export function Dialogs() {
                 Левая кнопка добавляет копию, правая снимает верхнюю. Щёлкните вещь на рисунке, чтобы
                 показать рамку. Потяните угол для масштаба или круг над рамкой для поворота.
               </p>
+              <h3>Другой костюм того же персонажа</h3>
+              <p>
+                В гардеробе нажмите «Второй образ» и сохраните отдельную копию 2.2. Переключайте костюмы
+                над поиском одежды. Для следующего варианта нажмите на карандаш и выберите «Копировать».
+                Ctrl+N начинает новый проект с пустой карточкой.
+              </p>
               <h3>Посадка и перекрытия</h3>
               <p>
                 Значок цепочки над холстом связывает ракурсы. В «Слоях» перетащите вещь под строку
@@ -358,7 +382,7 @@ export function Dialogs() {
               <hr />
               {[
                 ['Ctrl S / Ctrl Shift S', 'Сохранить / Сохранить как'],
-                ['Ctrl O / Ctrl N', 'Открыть файл / Новый образ'],
+                ['Ctrl O / Ctrl N', 'Открыть файл / Новый проект'],
                 ['Ctrl Z / Ctrl Y', 'Отменить / Повторить'],
                 ['S / V / H', 'Силуэт / Тон / Отражение'],
                 ['Tab / Esc', 'Панели / Выйти из режима'],

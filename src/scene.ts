@@ -1,11 +1,21 @@
-import type { Instance, ProjectFile, PackInfo, Item, BaseFile, LegacyProject, Row, View } from './models'
+import type {
+  Instance,
+  ProjectFile,
+  PackInfo,
+  Item,
+  BaseFile,
+  SingleProject,
+  LegacyProject,
+  Row,
+  View,
+} from './models'
 import { blankCharacter } from './character'
 import { neutral, directions } from './geometry'
 import { id } from './images'
 import { info } from './render'
 import { compatible } from './fit'
 export { compatible }
-export function fresh(base: BaseFile, name = 'Новый образ'): ProjectFile {
+export function fresh(base: BaseFile, name = 'Новый проект'): SingleProject {
   return {
     kind: 'project',
     formatVersion: '2.1',
@@ -20,7 +30,7 @@ export function fresh(base: BaseFile, name = 'Новый образ'): ProjectFi
     preview: base.line,
   }
 }
-export function asCopy(project: LegacyProject): ProjectFile {
+export function asCopy(project: LegacyProject): SingleProject {
   return {
     ...project,
     formatVersion: '2.1',

@@ -3,12 +3,18 @@ export type Desktop = {
   load: (key: string) => Promise<Uint8Array | null>
   put: (key: string, data: Uint8Array) => Promise<void>
   forget: (key: string) => Promise<void>
-  save: (name: string, bytes: Uint8Array, reuse: boolean, copyOf?: string) => Promise<boolean>
+  save: (
+    name: string,
+    bytes: Uint8Array,
+    reuse: boolean,
+    copyOf?: string,
+    protectNewTarget?: boolean,
+  ) => Promise<boolean>
   photo: (bytes: Uint8Array) => Promise<void>
   dirty: (flag: boolean) => Promise<void>
   reset: () => Promise<void>
   ready: () => Promise<void>
-  close: () => Promise<void>
+  close: (discard?: boolean) => Promise<void>
   onOpen: (cb: (name: string, bytes: Uint8Array) => void) => () => void
   onClose: (cb: () => void) => () => void
 }
@@ -68,11 +74,18 @@ export async function load<T>(key: string, assets: boolean | 'catalog' = false):
     }
   return data
 }
-export async function save(name: string, bytes: ArrayBuffer, reuse = false, copyOf?: string) {
+export async function save(
+  name: string,
+  bytes: ArrayBuffer,
+  reuse = false,
+  copyOf?: string,
+  protectNewTarget = false,
+) {
   name = name.replace(/[\\/:*?"<>|]/g, '-')
   if (copyOf && name.normalize().toLowerCase() === copyOf.normalize().toLowerCase())
     name = name.replace(/\.CltMProj$/i, ' — копия.CltMProj')
-  if (desktop) return desktop.save(name, new Uint8Array(bytes), reuse && !copyOf, copyOf)
+  if (desktop)
+    return desktop.save(name, new Uint8Array(bytes), reuse && !copyOf, copyOf, protectNewTarget)
   const link = document.createElement('a')
   link.download = name
   link.href = URL.createObjectURL(new Blob([bytes]))

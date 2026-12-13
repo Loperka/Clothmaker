@@ -1,10 +1,21 @@
 import { create as zustand } from 'zustand'
 import { produce } from 'immer'
-import type { BaseFile, ProjectFile, LibraryFile, Item, Instance, View, Transform } from './models'
+import type {
+  BaseFile,
+  ProjectFile,
+  LibraryFile,
+  Item,
+  Instance,
+  View,
+  Transform,
+  NamedProject,
+  SingleProject,
+} from './models'
 import { load, persist, desktop, save, forget } from './files'
-import { unpack, pack, ext, parseProject, type Archive } from './archive'
+import { unpack, pack, ext, parseProject, validateNamedRecovery } from './archive'
 import { id, raster, create, fit } from './images'
 import { fresh, add, remove, compatible, asCopy } from './scene'
+import { activate, asNamedCopy, duplicateScene, maxLooks } from './looks'
 import { hasCharacter } from './character'
 import { lookup, compose, type Mode } from './render'
 import { directions, delta } from './geometry'
@@ -21,14 +32,18 @@ export type Modal =
   | 'help'
   | 'recover'
   | 'rename'
+  | 'looks'
   | ''
 export type Tool = 'move' | 'erase' | 'restore'
 type Preferences = { off: string[]; favorites: string[]; libraries: string[]; base?: string }
-type Recovery = { doc: ProjectFile; copyOf?: string }
+type Recovery = { doc: ProjectFile; copyOf?: string; sourceFile?: string }
+const recentFirst = (a: Recovery, b: Recovery) => b.doc.savedAt.localeCompare(a.doc.savedAt)
 interface State {
   doc: ProjectFile
   saved?: ProjectFile
+  ownsTarget: boolean
   copyOf?: string
+  sourceFile?: string
   downloaded?: ProjectFile
   past: ProjectFile[]
   future: ProjectFile[]
@@ -59,6 +74,7 @@ interface State {
 }
 export const useStudio = zustand<State>(() => ({
   doc: null!,
+  ownsTarget: false,
   selected: '',
   focus: 'front',
   view: 'all',
@@ -100,6 +116,8 @@ export function notify(message: string) {
 }
 export async function job(label: string, fn: () => Promise<unknown>) {
   if (get().busy) return
+  const focused = document.activeElement
+  const modal = get().modal
   set({ busy: label })
   try {
     return await fn()
@@ -108,6 +126,17 @@ export async function job(label: string, fn: () => Promise<unknown>) {
     notify(e instanceof Error ? e.message : String(e))
   } finally {
     set({ busy: '' })
+    // Toggling inert temporarily blurs even a focused outfit selector.
+    queueMicrotask(() => {
+      if (
+        focused instanceof HTMLElement &&
+        focused.isConnected &&
+        get().modal === modal &&
+        !get().busy &&
+        document.activeElement === document.body
+      )
+        focused.focus({ preventScroll: true })
+    })
   }
 }
 const prefs = async (change: Partial<Preferences>) => {
@@ -122,8 +151,34 @@ export function toggle(which: 'off' | 'favorites', k: string) {
   )
 }
 // Старый редактор не должен пытаться загрузить снимки нового формата.
-const recoverList = async () =>
-  (await load<string[]>('history21')) ?? (await load<string[]>('history')) ?? []
+type Version = ProjectFile['formatVersion']
+async function recoveryMeta(version: Version, field: 'history' | 'resume') {
+  const data = await load<unknown>(field + (version === '2.2' ? '22' : '21'))
+  // Only an absent 2.1 key can inherit the old 2.0 data. JSON null is corrupt.
+  return data === undefined && version === '2.1' ? load<unknown>(field) : data
+}
+async function recoverList(version: Version): Promise<string[]> {
+  const value = await recoveryMeta(version, 'history')
+  if (value === undefined) return []
+  if (
+    !Array.isArray(value) ||
+    new Set(value).size !== value.length ||
+    !value.every(
+      (key) =>
+        typeof key === 'string' &&
+        /^[a-zA-Z0-9-]{1,140}$/.test(key) &&
+        key.startsWith('cs22-') === (version === '2.2'),
+    )
+  )
+    throw Error('Некорректный список автокопий ' + version)
+  return value
+}
+async function shouldResume(version: Version) {
+  const value = await recoveryMeta(version, 'resume')
+  if (value !== undefined && typeof value !== 'boolean')
+    throw Error('Некорректная настройка восстановления ' + version)
+  return value === true
+}
 function stopTimer() {
   clearTimeout(auto)
   clearTimeout(maxWait)
@@ -131,18 +186,24 @@ function stopTimer() {
 }
 export function archiveSession() {
   stopTimer()
-  const { doc, saved, currentSession, copyOf } = get()
+  const { doc, saved, currentSession, copyOf, sourceFile } = get()
   if (!doc || doc === saved) return queue
   queue = queue
     .then(async () => {
-      const r = 'cs-' + currentSession + '-' + Date.now()
-      const snapshot = { doc: { ...doc, savedAt: new Date().toISOString() }, copyOf }
+      const multi = doc.formatVersion === '2.2'
+      const prefix = multi ? 'cs22-' : 'cs-'
+      const r = prefix + currentSession + '-' + Date.now()
+      const snapshot = { doc: { ...doc, savedAt: new Date().toISOString() }, copyOf, sourceFile }
+      // Never replace an unreadable index or prune any of its original entries.
+      const prev = await recoverList(doc.formatVersion)
       await persist(r, snapshot, true)
-      const prev = await recoverList()
-      await persist('history21', [r, ...prev.slice(0, 2)])
-      set({ recovery: [snapshot, ...get().recovery.slice(0, 2)] })
-      await persist('resume21', true)
-      for (const key of prev.slice(2)) if (key.startsWith('cs-')) await forget(key)
+      await persist(multi ? 'history22' : 'history21', [r, ...prev.slice(0, 2)])
+      const { recovery } = get()
+      const same = recovery.filter((r) => r.doc.formatVersion === doc.formatVersion)
+      const others = recovery.filter((r) => r.doc.formatVersion !== doc.formatVersion)
+      set({ recovery: [snapshot, ...same.slice(0, 2), ...others].sort(recentFirst) })
+      await persist(multi ? 'resume22' : 'resume21', true)
+      for (const key of prev.slice(2)) if (key.startsWith(prefix)) await forget(key)
     })
     .catch((e) => notify('Ошибка автовосстановления: ' + e.message))
   return queue
@@ -165,17 +226,27 @@ export function choose(key: string, v?: View, detail = '', frame = true) {
   if (inst && !inst.transforms[focus]) focus = Object.keys(inst.transforms)[0] as View
   set({ selected: key, focus, detail, framed: !!key && frame, tool: 'move' })
 }
-export async function dismissRecovery() {
+export async function dismissRecovery(
+  version: ProjectFile['formatVersion'] | 'all' = get().doc.formatVersion,
+) {
   await queue
-  await persist('resume21', false)
+  if (version !== '2.2') await persist('resume21', false)
+  if (version !== '2.1') await persist('resume22', false)
 }
-export function replace(doc: ProjectFile, dirty = false, copyOf?: string) {
+export function replace(
+  doc: ProjectFile,
+  dirty = false,
+  copyOf?: string,
+  options: { sourceFile?: string; keepTarget?: boolean } = {},
+) {
   stopTimer()
-  void desktop?.reset()
+  if (!options.keepTarget) void desktop?.reset()
   set({
     doc,
     saved: dirty ? undefined : doc,
+    ownsTarget: !!options.keepTarget,
     copyOf,
+    sourceFile: options.sourceFile,
     downloaded: undefined,
     past: [],
     future: [],
@@ -194,8 +265,16 @@ export function replace(doc: ProjectFile, dirty = false, copyOf?: string) {
   schedule()
 }
 export function edit(fn: (d: ProjectFile) => void, baseline?: ProjectFile, transient = false) {
-  const s = get(),
-    base = baseline ?? s.doc,
+  const s = get()
+  // Never apply an old slider/transform baseline to a different outfit.
+  if (
+    baseline &&
+    (baseline.projectId !== s.doc.projectId ||
+      (baseline.formatVersion === '2.2' &&
+        (s.doc.formatVersion !== '2.2' || s.doc.activeLook.id !== baseline.activeLook.id)))
+  )
+    return
+  const base = baseline ?? s.doc,
     doc = produce(base, (d) => {
       fn(d)
     })
@@ -234,6 +313,7 @@ export function transformTo(v: View, t: Transform, base?: ProjectFile, preview =
   )
 }
 export function history(undo = true) {
+  if (get().busy) return
   const { doc, past, future, selected } = get()
   const next = undo ? past.at(-1) : future[0]
   if (!next) return
@@ -322,34 +402,121 @@ export async function uninstall(a: LibraryFile) {
   await forget('pack-' + k)
   set({ packs: get().packs.filter((p) => keyFor(p) !== k) })
 }
-export async function saveArchive(a: Archive, reuse = false, copyOf?: string, current?: () => boolean) {
-  const bytes = await pack(a)
-  // The document can change while the worker is packing, before the main process sees the save.
-  if (current && !current()) return false
-  return save(a.name + '.' + ext[a.kind], bytes, reuse, copyOf)
+// Generic archive exports cannot bind or reuse a project destination.
+export async function saveArchive(a: BaseFile | LibraryFile) {
+  return save(a.name + '.' + ext[a.kind], await pack(a))
 }
-async function savedProject(doc: ProjectFile) {
-  if (get().doc !== doc) return
-  set({ saved: doc, downloaded: undefined, copyOf: undefined })
+type Source = Pick<State, 'doc' | 'currentSession'>
+function current({ doc, currentSession }: Source) {
+  return get().doc === doc && get().currentSession === currentSession
+}
+async function writeProject(source: Source, file: ProjectFile, reuse: boolean, copyOf?: string) {
+  // The session or the document can change during preview generation or in
+  // the packing worker. Neither a normal save nor a 2.2 copy may then reach IPC.
+  if (!current(source)) return false
+  const bytes = await pack(file)
+  if (!current(source)) {
+    notify('Проект изменился. Сохраните его ещё раз.')
+    return false
+  }
+  const written = await save(
+    file.name + '.' + ext.project,
+    bytes,
+    reuse && get().ownsTarget,
+    copyOf,
+    file.formatVersion === '2.2',
+  )
+  // Main invalidates a reset via its generation. Same-session edits have
+  // no native reset: in that case explicitly drop the now-stale path here.
+  if (!written) return false
+  if (!current(source)) return staleWrite()
+  return true
+}
+// A successful Electron write has already changed the native target. If the
+// source changed, never let a later Ctrl+S reuse that path for another file.
+async function staleWrite() {
+  set({ ownsTarget: false })
+  await desktop?.reset()
+  notify('Во время записи проект изменился. Проверьте копию и сохраните текущий проект ещё раз.')
+  return false
+}
+async function savedProject(source: Source) {
+  if (!current(source)) return false
+  set({ saved: source.doc, downloaded: undefined, copyOf: undefined, ownsTarget: !!desktop })
   schedule()
-  await dismissRecovery()
+  await dismissRecovery(source.doc.formatVersion)
+  return current(source) && get().saved === source.doc
 }
 export async function confirmDownload() {
-  const { downloaded, doc } = get()
-  if (!desktop && downloaded === doc) await savedProject(doc)
+  const { downloaded, doc, currentSession } = get()
+  if (!desktop && downloaded === doc) await savedProject({ doc, currentSession })
 }
-export async function saveProject(as = false) {
-  const { doc, copyOf, currentSession } = get()
-  const current = () => get().currentSession === currentSession && get().doc === doc
+export function switchLook(id: string) {
+  const { doc, busy } = get()
+  if (busy || doc.formatVersion !== '2.2' || doc.activeLook.id === id) return
+  edit((d) => {
+    if (d.formatVersion === '2.2') activate(d, id)
+  })
+  choose('')
+}
+
+export async function duplicateLook(name: string) {
+  const { doc, currentSession } = get()
+  if (doc.formatVersion !== '2.2' || doc.otherLooks.length + 1 >= maxLooks) return
+  const next = duplicateScene(doc, name)
+  const updated = produce(doc, (d) => {
+    d.otherLooks.push(next)
+    activate(d, next.id)
+  })
+  // A repeated snapshot's metadata still counts against project.json's size
+  // limit. Don't create a new look if the resulting archive cannot be saved.
+  await pack(updated)
+  if (!current({ doc, currentSession })) return
+  edit((d) => {
+    Object.assign(d, updated)
+  })
+  choose('')
+  set({ modal: '' })
+}
+
+export type NamedCopy = { source: Source; copy: NamedProject }
+
+export async function openNamedCopy({ source, copy }: NamedCopy) {
+  if (!current(source)) return staleWrite()
+  // This is the only project boundary. In Electron, keep the target that
+  // was just created by writeAtomic; never reuse the pre-conversion path.
+  replace(copy, false, undefined, { keepTarget: !!desktop })
+  await dismissRecovery('2.1')
+}
+
+export async function saveNamedCopy(first: string, second: string) {
+  const { doc, currentSession, copyOf, sourceFile } = get()
+  if (doc.formatVersion !== '2.1') return
+  const source = { doc, currentSession }
+  const copy = await withPreview(asNamedCopy(doc, first, second))
+  const saved = await writeProject(source, copy, false, copyOf || sourceFile || doc.name + '.CltMProj')
+  if (!saved) return
+  if (!current(source)) {
+    await staleWrite()
+    return
+  }
+  // A browser download is a request, not proof of a successful save.
+  // Until confirmation even the original editor history stays untouched.
+  if (!desktop) return { source, copy }
+  await openNamedCopy({ source, copy })
+}
+
+async function withPreview<T extends ProjectFile>(doc: T): Promise<T> {
   const t = create(600, 340)
   fit(t, await compose(doc), 0, 0, 600, 340)
-  const saved = await saveArchive(
-    { ...doc, preview: await raster(t, true), savedAt: new Date().toISOString() },
-    !as && !copyOf,
-    copyOf,
-    current,
-  )
-  if (!saved || !current()) return false
+  return { ...doc, preview: await raster(t, true), savedAt: new Date().toISOString() }
+}
+export async function saveProject(as = false) {
+  const { doc, currentSession, copyOf } = get()
+  const source = { doc, currentSession }
+  const saved = await writeProject(source, await withPreview(doc), !as && !copyOf, copyOf)
+  if (!saved) return false
+  if (!current(source)) return staleWrite()
   if (!desktop) {
     set({ downloaded: doc })
     notify(
@@ -359,17 +526,20 @@ export async function saveProject(as = false) {
     )
     return get().saved === doc
   }
-  await savedProject(doc)
-  if (!current()) return false
+  if (!(await savedProject(source)) || !current(source)) return staleWrite()
   notify('Проект сохранён')
   return true
 }
 export function canReplace() {
-  return get().doc === get().saved || confirm('Заменить текущий образ без сохранения изменений?')
+  return get().doc === get().saved || confirm('Заменить весь проект без сохранения изменений?')
 }
 export async function useBase(base: BaseFile) {
   const d = get().doc
   const changed = !compatible(d.base, base)
+  if (changed && d.formatVersion === '2.2') {
+    notify('Для другого манекена создайте новый проект. Образы остались без изменений.')
+    return
+  }
   if (
     changed &&
     !d.instances.length &&
@@ -382,7 +552,11 @@ export async function useBase(base: BaseFile) {
       return
     if (!(await saveProject())) return
   }
-  if (changed && d.instances.length && !confirm('База отличается. Начать новый образ с пустыми слоями?'))
+  if (
+    changed &&
+    d.instances.length &&
+    !confirm('База отличается. Начать новый проект с пустыми слоями?')
+  )
     return
   if (base.baseId !== get().base.baseId) {
     await persist('custom-base', base, true)
@@ -407,7 +581,7 @@ export async function open(bytes: ArrayBuffer, filename: string) {
     if (f.formatVersion === '2.0') {
       replace(asCopy(f), true, filename || f.name + '.CltMProj')
       notify('Проект 2.0 открыт как новая копия. Сохраните её отдельно в формате 2.1.')
-    } else replace(f)
+    } else replace(f, false, undefined, { sourceFile: filename })
   }
   if (f.kind === 'library') await install(f)
   if (f.kind === 'base') await useBase(f)
@@ -423,8 +597,8 @@ export async function boot() {
     [basePath, libPath].map(async (url) => unpack(await (await fetch(url)).arrayBuffer())),
   )) as [BaseFile, LibraryFile]
   let p: Preferences = get().prefs,
-    custom: BaseFile | undefined,
-    warning = ''
+    custom: BaseFile | undefined
+  const warnings = new Set<string>()
   const packs = [starter],
     recovery: Recovery[] = []
   try {
@@ -434,31 +608,58 @@ export async function boot() {
         const a = await load<LibraryFile>('pack-' + k, 'catalog')
         if (a) packs.push(a)
       } catch {
-        warning = 'Одна из библиотек не загрузилась'
+        warnings.add('Одна из библиотек не загрузилась')
       }
     }
     if (p.base) custom = await load<BaseFile>(p.base, true)
-    for (const k of await recoverList()) {
+  } catch {
+    warnings.add('Ошибка чтения локальных данных. Сохраните работу в отдельный файл')
+  }
+
+  // A damaged index or flag cannot stop startup or hide the other format.
+  let resume = false
+  for (const version of ['2.2', '2.1'] as const) {
+    let keys: string[]
+    try {
+      keys = await recoverList(version)
+    } catch {
+      warnings.add(
+        'Не удалось прочитать список автокопий ' + version + '. Сохраните работу в отдельный файл',
+      )
+      continue
+    }
+    const before = recovery.length
+    for (const k of keys) {
       try {
         const a = await load<Recovery>(k, true)
-        if (!a) continue
-        const doc = parseProject(k.startsWith('cs-') ? a.doc : a)
+        if (!a) throw Error('Автокопия не найдена')
+        const doc = parseProject(version === '2.2' || k.startsWith('cs-') ? a.doc : a)
+        if ((doc.formatVersion === '2.2') !== (version === '2.2'))
+          throw Error('Неверная версия автокопии')
+        if (doc.formatVersion === '2.2') await validateNamedRecovery(doc)
         recovery.push(
           doc.formatVersion === '2.0'
             ? { doc: asCopy(doc), copyOf: doc.name + '.CltMProj' }
-            : { doc, copyOf: a.copyOf },
+            : { doc, copyOf: a.copyOf, sourceFile: a.sourceFile },
         )
       } catch {
-        warning = 'Одна из резервных копий повреждена'
+        warnings.add('Одна из резервных копий повреждена')
       }
     }
-  } catch {
-    warning = 'Ошибка чтения локальных данных. Сохраните работу в отдельный файл.'
+    if (recovery.length === before) continue
+    try {
+      if (await shouldResume(version)) resume = true
+    } catch {
+      warnings.add(
+        'Не удалось прочитать настройку восстановления ' + version + '. Проверьте доступные автокопии',
+      )
+      resume = true
+    }
   }
+  recovery.sort(recentFirst)
   set({ base, starter, packs, prefs: p, recovery })
   if (custom) replace(fresh(custom))
   else demo(base, starter)
-  if (recovery.length && ((await load<boolean>('resume21')) ?? (await load<boolean>('resume'))))
-    set({ modal: 'recover' })
-  if (warning) notify(warning)
+  if (resume) set({ modal: 'recover' })
+  if (warnings.size) notify([...warnings].join('. '))
 }

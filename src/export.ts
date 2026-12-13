@@ -4,12 +4,13 @@ import { palette, refs } from './Inspector'
 import { save } from './files'
 import type { ProjectFile, View } from './models'
 import { names } from './geometry'
+import { exportName } from './looks'
 export const png = async (c: Canvas, title: string) =>
   save(title + '.png', await (await encode(c)).arrayBuffer())
 export async function sheet(d: ProjectFile, v?: View, mode: Mode = 'color', clothes?: 'all' | 'cut') {
   return png(
     await compose(d, mode, v, clothes),
-    d.name +
+    exportName(d) +
       (v ? ' - ' + names[v].replace('→', 'вправо').replace('←', 'влево') : '') +
       (clothes ? ' - одежда' : '') +
       { color: '', tone: ' - тон', silhouette: ' - силуэт' }[mode],
@@ -35,7 +36,7 @@ export async function mood(d: ProjectFile) {
       g.fillText(s, x, y, w)
     }
     text('CLOTHMAKER     /     ' + d.base.name.toUpperCase(), 104, 120, 31, 1580, '#AE9FFF')
-    text(d.name, 100, 254, 88, 1670)
+    text(exportName(d), 100, 254, 88, 1670)
     const wide = photos.length === 0 ? 3000 : 1730
     g.fillStyle = '#f8f6f1'
     g.fillRect(100, 335, wide, 1260)
@@ -62,7 +63,8 @@ export async function mood(d: ProjectFile) {
       text(p.material, x, y + 425, 26, 558, '#b1acbf')
     }
     text(page + 1 + ' / ' + N, 2980, 2130, 29, 150, '#acabb9')
-    if (!(await png(board, d.name + ' - референсы' + (N > 1 ? ' ' + (page + 1) : '')))) return false
+    if (!(await png(board, exportName(d) + ' - референсы' + (N > 1 ? ' ' + (page + 1) : ''))))
+      return false
   }
   return true
 }

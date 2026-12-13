@@ -322,6 +322,39 @@ aside {
   background: #2c2c37;
   border-radius: 6px;
 }
+.outfitBar {
+  padding: 0 16px 10px;
+}
+.outfitBar select {
+  min-width: 0;
+  text-overflow: ellipsis;
+  background: #8170ff24;
+  border-color: #514968;
+  color: #e4dfff;
+}
+.outfitBar option {
+  background: var(--field);
+}
+.looks label input {
+  display: block;
+  margin-top: 5px;
+}
+.copyNotice {
+  padding: 12px 14px;
+  border: 1px solid #49425e;
+  border-radius: 9px;
+  background: #8170ff0f;
+}
+.copyNotice strong {
+  color: #c0b6ff;
+}
+.dialog.looks p {
+  overflow-wrap: anywhere;
+}
+.copyNotice p {
+  margin-top: 4px;
+  font-size: 12px;
+}
 .search {
   margin: 0 16px 14px;
   padding: 0 4px 0 11px;
@@ -1157,6 +1190,26 @@ footer i {
   max-height: 320px;
   object-fit: contain;
   display: block;
+}
+/* A long outfit name can span several lines. Size only the preview
+   to the space left by the controls, without clipping the save button. */
+.dialog:is(.export, .sheet) .inside {
+  display: flex;
+  flex-direction: column;
+}
+.dialog:is(.export, .sheet) .stack {
+  min-height: 0;
+}
+.dialog:is(.export, .sheet) .preview {
+  min-height: 150px;
+}
+@media (max-height: 710px) {
+  .dialog:is(.export, .sheet) .inside {
+    padding-block: 14px;
+  }
+  .dialog:is(.export, .sheet) .stack {
+    gap: 10px;
+  }
 }
 .basepic {
   align-self: center;
