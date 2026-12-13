@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { blob } from './images'
 import type { ImageRef } from './models'
 export function Asset({
@@ -6,7 +6,6 @@ export function Asset({
   ...props
 }: { asset: ImageRef } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
   const ref = useRef<HTMLImageElement>(null)
-  const [src, update] = useState<string>()
   useEffect(() => {
     let href = '',
       alive = true
@@ -16,7 +15,9 @@ export function Asset({
         const b = await blob(asset)
         if (alive) {
           href = URL.createObjectURL(b)
-          update(href)
+          // Own src in the same effect as the URL. A queued state update
+          // can otherwise install a stale thumbnail during the next commit.
+          el.src = href
         }
       } catch {
         if (alive) el.alt = 'Нет изображения'
@@ -35,8 +36,11 @@ export function Asset({
     return () => {
       alive = false
       obs.disconnect()
-      if (href) URL.revokeObjectURL(href)
+      if (href) {
+        if (el.getAttribute('src') === href) el.removeAttribute('src')
+        URL.revokeObjectURL(href)
+      }
     }
   }, [asset.hash])
-  return <img {...props} alt={props.alt ?? ''} src={src} ref={ref} />
+  return <img {...props} alt={props.alt ?? ''} ref={ref} />
 }

@@ -68,6 +68,41 @@ export async function checkOptions(openDemo) {
   await button(p, 'К гардеробу').click()
   const { character } = (await save(p)).doc
   assert.deepEqual([character.firstName, character.familyName], ['Artyom', 'Танака'])
+  await button(p, 'Файл скачан').click()
+  await button(p, 'Персонаж').click()
+  const notes = 'Оставить как есть.  '
+  await field(p, 'О персонаже').fill(notes)
+  const kind = field(p, 'Тип имени')
+  const place = field(p, 'Где встречается')
+  const query = field(p, 'Поиск в справочнике')
+  await kind.selectOption('firstName')
+  await place.selectOption('Нидерланды')
+  await query.fill(' DANIEL ')
+  await checkHelp(p, first, 'Daniël', 'древнееврейского')
+  await button(p, 'Daniël').press('Enter')
+  assert.equal(await first.inputValue(), 'Daniël')
+  assert.equal(await last.inputValue(), 'Танака')
+  await kind.selectOption('familyName')
+  await place.selectOption('Россия')
+  await query.fill('КУЗНЕЦОВА')
+  assert.equal(await p.locator('.nameList li').count(), 1)
+  await button(p, 'Кузнецова').click()
+  await query.fill('sato')
+  await p.getByText('Совпадений нет.', { exact: false }).waitFor()
+  await place.selectOption('Япония')
+  await checkHelp(p, last, '佐藤', 'глициния')
+  assert.equal(await last.inputValue(), 'Кузнецова')
+  await button(p, 'Satō').click()
+  assert.equal(await first.inputValue(), 'Daniël')
+  await button(p, 'К гардеробу').click()
+  assert.deepEqual((await save(p)).doc.character, {
+    ...character,
+    firstName: 'Daniël',
+    familyName: 'Satō',
+    notes,
+  })
   await p.close()
-  console.log('PASS короткие списки: выбор, фильтры, справка с клавиатуры и сохранность своего текста')
+  console.log(
+    'PASS короткие списки: варианты имён, диакритика, фильтры, справка и сохранность своего текста',
+  )
 }
