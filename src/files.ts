@@ -58,11 +58,13 @@ export async function load<T>(key: string, assets: boolean | 'catalog' = false):
         const b = await io('object-' + r.hash)
         if (!b || (await hash(new Uint8Array(b).buffer)) !== r.hash)
           throw Error('Не удалось восстановить ресурс ' + r.hash.slice(0, 8))
+        // A catalog entry is only a promise. A complete imported project
+        // must be able to repair a missing or damaged deferred photo.
+        persisted.add(r.hash)
         return new Blob([new Uint8Array(b)], { type: r.mime })
       }
       if (assets === 'catalog') defer(r, read)
       else blobs.set(r.hash, await read())
-      persisted.add(r.hash)
     }
   return data
 }
