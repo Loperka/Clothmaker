@@ -8,10 +8,12 @@ Clothmaker помогает собрать костюм на четырёх ви
 
 | Файл | Как использовать |
 | --- | --- |
-| [Clothmaker-Portable.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Portable.zip) | Распакуйте и запустите EXE на Windows x64. Установка не требуется. |
-| [Clothmaker-Setup.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Setup.zip) | Распакуйте и запустите установщик для Windows x64. |
-| [Clothmaker-Offline.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Offline.zip) | Распакуйте и откройте Clothmaker.html в настольном Chrome или Edge. |
-| [Clothmaker-Starter.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Starter.zip) | Откройте памятку, шаблон манекена и примеры работ. |
+| [Clothmaker-Portable.zip](https://raw.githubusercontent.com/Loperka/Clothmaker/e6fb9c024ba95f3e4d972a896a59a864a1306e4b/Clothmaker-Portable.zip) | Распакуйте и запустите EXE на Windows x64. Установка не требуется. |
+| [Clothmaker-Setup.zip](https://raw.githubusercontent.com/Loperka/Clothmaker/e6fb9c024ba95f3e4d972a896a59a864a1306e4b/Clothmaker-Setup.zip) | Распакуйте и запустите установщик для Windows x64. |
+| [Clothmaker-Offline.zip](https://raw.githubusercontent.com/Loperka/Clothmaker/e6fb9c024ba95f3e4d972a896a59a864a1306e4b/Clothmaker-Offline.zip) | Распакуйте и откройте Clothmaker.html в настольном Chrome или Edge. |
+| [Clothmaker-Starter.zip](https://raw.githubusercontent.com/Loperka/Clothmaker/e6fb9c024ba95f3e4d972a896a59a864a1306e4b/Clothmaker-Starter.zip) | Откройте памятку, шаблон манекена и примеры работ. |
+
+[Все файлы сборки](https://github.com/Loperka/Clothmaker/tree/clothmaker-downloads) · [Контрольные суммы SHA-256](https://raw.githubusercontent.com/Loperka/Clothmaker/e6fb9c024ba95f3e4d972a896a59a864a1306e4b/SHA256SUMS.txt)
 
 Обе сборки Windows пока без подписи. Проверки редактора проводились в Electron на Linux и в Chromium. Установку на Windows предстоит проверить. Подробности смотрите в [отчёте о проверках](QA.md).
 
