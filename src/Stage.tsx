@@ -69,6 +69,8 @@ export function Stage() {
         get().busy ||
         get().modal ||
         /INPUT|TEXTAREA|SELECT/.test(el?.tagName) ||
+        // Preserve native Space activation on a focused outfit dialog button.
+        (el === document.activeElement && el.matches('button[aria-haspopup="dialog"]')) ||
         el?.isContentEditable
       )
         return

@@ -17,6 +17,7 @@ import { checkOptions } from './options.mjs'
 import { checkMixer } from './mixer.mjs'
 import { checkCatalogRecovery } from './catalogRecovery.mjs'
 import { checkLooks } from './looks.mjs'
+import { checkRemoveLook } from './removeLook.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -98,6 +99,7 @@ try {
     await checkMixer(openDemo)
     await checkCatalogRecovery(openDemo)
     await checkLooks(openDemo, browser, url, dir)
+    await checkRemoveLook(openDemo)
   }
 } finally {
   await browser?.close()

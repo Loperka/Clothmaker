@@ -27,6 +27,7 @@ import { openPicker } from './App'
 import { Creator, BaseEditor } from './Creator'
 import { CharacterPanel } from './CharacterPanel'
 import { SheetExport } from './SheetExport'
+import { CompareLooks } from './CompareLooks'
 import { LookDialog } from './LookSwitcher'
 import { compatible } from './scene'
 const close = () => set({ modal: '' })
@@ -185,12 +186,18 @@ export function Dialogs() {
   const { doc, modal, recovery, packs, prefs, starter, busy, currentSession } = useStudio()
   const [name, rename] = useState(doc.name)
   const ref = useRef<HTMLDivElement>(null)
+  if (modal === 'compare')
+    return doc.formatVersion === '2.2' ? <CompareLooks doc={doc} close={close} /> : null
   return (
     <div
       className="veil"
       inert={!!busy}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && modal !== 'creator' && modal !== 'base') close()
+        if (e.target === e.currentTarget && modal !== 'creator' && modal !== 'base') {
+          // Don't let the backdrop blur the restored outfit trigger.
+          if (modal === 'looks') e.preventDefault()
+          close()
+        }
       }}
     >
       <div
@@ -365,7 +372,9 @@ export function Dialogs() {
               <p>
                 В гардеробе нажмите «Второй образ» и сохраните отдельную копию 2.2. Переключайте костюмы
                 над поиском одежды. Для следующего варианта нажмите на карандаш и выберите «Копировать».
-                Ctrl+N начинает новый проект с пустой карточкой.
+                Чтобы увидеть два костюма рядом, нажмите кнопку с двумя колонками у звезды. Если образов
+                больше двух, лишний можно удалить через карандаш. Ctrl+N начинает новый проект с пустой
+                карточкой.
               </p>
               <h3>Посадка и перекрытия</h3>
               <p>

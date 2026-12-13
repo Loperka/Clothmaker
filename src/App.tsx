@@ -26,6 +26,7 @@ import {
   Menu,
   ImageIcon,
   UserRound,
+  Columns2,
 } from 'lucide-react'
 import {
   activePacks,
@@ -226,6 +227,18 @@ function Wardrobe() {
         <h2>Гардероб</h2>
         <small className="counter">{list.length}</small>
         <div className="grow" />
+        {s.doc.formatVersion === '2.2' && (
+          <button
+            className="icon accent compareButton"
+            title="Сравнить образы"
+            aria-label="Сравнить образы"
+            aria-haspopup="dialog"
+            onClick={() => set({ modal: 'compare' })}
+          >
+            <Columns2 />
+            <span>Сравнить</span>
+          </button>
+        )}
         <button title="Избранное" className={'icon ' + (fav ? 'accent' : '')} onClick={() => star(!fav)}>
           <Star fill={fav ? 'currentColor' : 'none'} />
         </button>
@@ -436,6 +449,7 @@ function shortcuts(e: KeyboardEvent) {
   } else if (e.code === 'Delete' || e.code === 'Backspace') takeOff()
   else if (e.code === 'Tab' && (el === document.body || el.closest('.middle')))
     set({ collapsed: !s.collapsed })
+  else if (e.code === 'Tab' && e.shiftKey && !e.altKey && el.matches('button:focus')) return
   else if (!e.altKey && !e.shiftKey && !e.repeat) {
     if (e.code === 'KeyH') set({ mirror: !s.mirror })
     if (e.code === 'KeyS') set({ mode: s.mode === 'silhouette' ? 'color' : 'silhouette' })

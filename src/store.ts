@@ -33,6 +33,7 @@ export type Modal =
   | 'recover'
   | 'rename'
   | 'looks'
+  | 'compare'
   | ''
 export type Tool = 'move' | 'erase' | 'restore'
 type Preferences = { off: string[]; favorites: string[]; libraries: string[]; base?: string }

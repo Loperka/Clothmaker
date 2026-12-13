@@ -1,13 +1,14 @@
 import { create, ctx, image, copy, fit, raster, type Canvas } from './images'
 import type { Part, Instance, Row, View, ProjectFile, Item, BaseFile, Transform } from './models'
 import { local } from './geometry'
+type RenderScene = Pick<ProjectFile, 'base' | 'rows' | 'instances' | 'snapshots'>
 export type Mode = 'color' | 'silhouette' | 'tone'
 export type Piece = Extract<Row, { kind: 'part' }>
 export type Stroke = { row: Piece; canvas: Canvas }
-export function lookup(d: ProjectFile, i: Instance) {
+export function lookup(d: RenderScene, i: Instance) {
   return d.snapshots.find((s) => s.id === i.snapshotId)!.item
 }
-export function info(d: ProjectFile, r: Piece) {
+export function info(d: RenderScene, r: Piece) {
   const i = d.instances.find((i) => i.id === r.instanceId)!,
     it = lookup(d, i),
     iv = it.views[r.view]!,
@@ -103,7 +104,7 @@ export async function mannequin(b: BaseFile) {
 const hands = new WeakMap<BaseFile, Canvas>()
 const bodies = new WeakMap<BaseFile, Promise<Canvas>>()
 export async function compose(
-  d: ProjectFile,
+  d: RenderScene,
   mode: Mode = 'color',
   view?: View,
   clothing?: 'cut' | 'all',

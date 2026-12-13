@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import { button, isolated, open, pick, save } from './projects.mjs'
+import { checkCompareLooks } from './compareLooks.mjs'
 import { checkDelayedSave, checkMixedRecovery } from './looksPersistence.mjs'
 
 const click = (p, l) => button(p, l).click()
@@ -397,6 +398,7 @@ export async function checkLooks(openDemo, browser, url, dir) {
     assert.deepEqual(reopened.doc[key], b.doc[key])
   await checkBase(fresh)
   await fresh.close()
+  await checkCompareLooks(openDemo, a.file, [original, changed])
   await checkBad(browser, url, a.file)
   await checkRecovery(openDemo, a.file)
   await checkDesktopCopy(browser, url, path)
