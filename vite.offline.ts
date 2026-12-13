@@ -12,10 +12,12 @@ export default defineConfig({
           .replaceAll('&', '&amp;')
           .replaceAll('<', '&lt;')
           .replaceAll('>', '&gt;')
-        return html.replace(
+        const page = html.replace(
           '</body>',
           () => `<template id="third-party-notices">${notices}</template></body>`,
         )
+        // Шаблон и текст лицензий должны давать один HTML и при checkout с CRLF.
+        return page.replaceAll('\r\n', '\n')
       },
     },
   ],

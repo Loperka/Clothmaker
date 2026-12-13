@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
     "build:win": "npm run build && electron-builder -w --x64 --publish never",
-    "offline": "vite build --config vite.offline.ts",
+    "offline": "vite build --config vite.offline.ts && node scripts/pack-offline.mjs",
+    "check:offline": "npm run offline && node tests/offline.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mts"
   },
   "devDependencies": {
@@ -34,6 +35,7 @@
     "immer": "^10.1.1",
     "zod": "^4.1.0",
     "fflate": "^0.8.2",
+    "playwright-core": "1.58.2",
     "prettier": "^3.6.2"
   }
 }
