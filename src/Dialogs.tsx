@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { X, Download, Plus, Trash2, Undo2 } from 'lucide-react'
 import {
   dismissRecovery,
+  confirmDownload,
   edit,
   get,
   job,
@@ -194,6 +195,11 @@ export function Dialogs() {
         <div className="dialogTitle row">
           <h2>{titles[modal]}</h2>
           <span className="grow" />
+          {get().downloaded === doc && get().saved !== doc && (
+            <button className="accent" onClick={() => job('Подтверждение', confirmDownload)}>
+              Файл скачан
+            </button>
+          )}
           <button className="icon" title="Закрыть" onClick={close}>
             <X />
           </button>
@@ -274,7 +280,8 @@ export function Dialogs() {
                   <div className="grow">
                     <h3>{r.name}</h3>
                     <small>
-                      {new Date(r.savedAt).toLocaleString('ru')} · {r.instances.length} слоёв
+                      {new Date(r.savedAt).toLocaleString('ru')} · {r.instances.length} слоёв ·{' '}
+                      {Object.keys(r.character.portraits).length} портретов
                     </small>
                   </div>
                   <button

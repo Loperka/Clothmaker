@@ -125,7 +125,12 @@ export async function checkCharacter(openDemo, browser, url) {
   await click(page, 'К гардеробу')
   const { doc, zip, file } = await save(page)
   assert.deepEqual([doc.character.firstName, doc.character.familyName], ['花', '田中'])
-  assert.deepEqual(Object.values(doc.character).slice(2, 9), Object.values(texts))
+  assert.deepEqual(
+    ['notes', 'appearance', 'traits', 'motivation', 'fear', 'stress', 'contradiction'].map(
+      (k) => doc.character[k],
+    ),
+    Object.values(texts),
+  )
   const portraits = doc.character.portraits
   assert.equal(Object.keys(portraits).length, 6)
   assert.equal(new Set(Object.values(portraits).map((r) => r.hash)).size, 5)
@@ -139,6 +144,10 @@ export async function checkCharacter(openDemo, browser, url) {
   }
   await page.getByTitle('Меню проекта').click()
   await click(page, 'Резервные копии')
+  await page
+    .getByText(/6 портретов/)
+    .first()
+    .waitFor()
   await button(page, 'Восстановить').first().waitFor()
   await page.reload()
   await button(page, 'Восстановить').first().click()
@@ -166,6 +175,21 @@ export async function checkCharacter(openDemo, browser, url) {
   )
   await click(fresh, 'Лист персонажа')
   const original = await exportSheet(fresh)
+  const samples = await fresh.evaluate(async (data) => {
+    const png = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = png.width
+    canvas.height = png.height
+    const g = canvas.getContext('2d')
+    g.drawImage(png, 0, 0)
+    png.close()
+    return Array.from(
+      { length: 6 },
+      (_, i) => g.getImageData(340 + i * 504, canvas.height - 380, 1, 1).data[0],
+    )
+  }, original.toString('base64'))
+  for (const [i, red] of samples.entries())
+    assert.ok(Math.abs(red - (30 + (i % 5) * 35)) < 5, 'Портрет на листе не соответствует слоту ' + i)
   await click(fresh, 'Анфас')
   await fresh.keyboard.press('h')
   await fresh.keyboard.press('s')

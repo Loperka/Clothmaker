@@ -347,7 +347,11 @@ export async function saveProject(as = false) {
   if (!saved) return false
   if (!desktop) {
     set({ downloaded: doc })
-    notify('Загрузка запрошена. Проверьте файл в загрузках браузера.')
+    notify(
+      get().saved === doc
+        ? 'Загрузка запрошена. Проверьте файл в загрузках браузера.'
+        : 'Проверьте загрузки браузера. Если файл появился, нажмите «Файл скачан».',
+    )
     return get().saved === doc
   }
   await savedProject(doc)

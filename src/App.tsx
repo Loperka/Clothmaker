@@ -390,6 +390,15 @@ function shortcuts(e: KeyboardEvent) {
     else choose('')
     return
   }
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.code === 'KeyS' &&
+    (s.modal === 'character' || s.modal === 'sheet')
+  ) {
+    e.preventDefault()
+    void job('Сохраняю проект', () => saveProject(e.shiftKey))
+    return
+  }
   if (s.modal || /INPUT|SELECT|TEXTAREA/.test(el.tagName) || el.isContentEditable) return
   const ctrl = e.ctrlKey || e.metaKey,
     dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0,

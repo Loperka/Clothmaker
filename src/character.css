@@ -151,7 +151,7 @@
   align-items: center;
   gap: 5px;
 }
-.sheetPreview {
+.preview .sheetPreview {
   max-width: 100%;
   max-height: min(52vh, 570px);
   object-fit: contain;
@@ -169,6 +169,9 @@
 }
 @media (max-width: 1040px) {
   header .characterButton {
-    gap: 0;
+    gap: 5px;
+  }
+  header .characterButton span {
+    display: inline;
   }
 }

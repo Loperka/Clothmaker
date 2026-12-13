@@ -161,8 +161,10 @@ function Passport() {
               ))}
             </div>
             <p>{meaning}</p>
+            <small>{origin}</small>
+            <br />
             <small>
-              {origin} · {usage.join(', ')}
+              <strong>Где встречается</strong> · {usage.join(', ')}
             </small>
             <details>
               <summary>Источники</summary>
