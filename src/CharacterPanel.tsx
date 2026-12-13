@@ -1,11 +1,23 @@
-import { useState } from 'react'
-import { BookOpen, ImagePlus, NotebookPen, Palette, ScanFace, Trash2, UserRound } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  BookOpen,
+  CircleHelp,
+  ImagePlus,
+  NotebookPen,
+  Palette,
+  PencilLine,
+  Plus,
+  ScanFace,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import { pick } from './App'
 import { Preview } from './Dialogs'
 import { Asset } from './Asset'
-import { edit, job, notify, set, useStudio } from './store'
+import { edit, get, job, notify, set, useStudio } from './store'
 import { raster, readPicture, register } from './images'
 import { findNames, usages } from './nameCatalog'
+import { emotionPreview, emotionSketch, intensities, type EmotionIntensity } from './emotionSketches'
 import {
   descriptions,
   expressions,
@@ -68,25 +80,53 @@ function TextField({ field }: { field: Description }) {
     </label>
   )
 }
+function OptionRow({ name, info, children }: { name: string; info: ReactNode; children: ReactNode }) {
+  const [shown, show] = useState(false)
+  const id = useId()
+  const row = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => {
+    if (shown) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [shown])
+  return (
+    <li ref={row}>
+      <div className="row optionLine">
+        <div className="optionChoices">{children}</div>
+        <button
+          className={shown ? 'mini accent' : 'mini'}
+          aria-label={'Справка: ' + name}
+          aria-expanded={shown}
+          aria-controls={id}
+          onClick={() => show(!shown)}
+        >
+          <CircleHelp />
+        </button>
+      </div>
+      <div className="optionInfo" id={id} hidden={!shown}>
+        {info}
+      </div>
+    </li>
+  )
+}
 function Suggestions({ field }: { field: keyof typeof examples }) {
   const value = useStudio((s) => s.doc.character[field])
   return (
-    <div className="profileGrid">
+    <ul className="optionList" aria-label={'Примеры: ' + descriptions[field]}>
       {examples[field].map(([title, hint]) => (
-        <button
-          className="suggestion"
-          key={title}
-          onClick={() => {
-            const result = [value.trimEnd(), title + '. ' + hint].filter(Boolean).join('\n')
-            if (result.length > textLimit) return notify('Сократите описание, чтобы добавить пример.')
-            update(field, result)
-          }}
-        >
-          <strong>+ {title}</strong>
-          <small>{hint}</small>
-        </button>
+        <OptionRow key={title} name={title} info={hint}>
+          <button
+            onClick={() => {
+              const gap = value && !value.endsWith('\n') ? '\n' : ''
+              const result = value + gap + title + '. ' + hint
+              if (result.length > textLimit) return notify('Сократите описание, чтобы добавить пример.')
+              update(field, result)
+            }}
+          >
+            <Plus />
+            {title}
+          </button>
+        </OptionRow>
       ))}
-    </div>
+    </ul>
   )
 }
 function Passport() {
@@ -122,6 +162,8 @@ function Passport() {
         <BookOpen />
         <h3>Справочник имён</h3>
         <small>{items.length}</small>
+        <span className="grow" />
+        <small>Нажмите на написание для выбора, на «?» для справки.</small>
       </div>
       <div className="nameSearch">
         <input
@@ -143,39 +185,41 @@ function Passport() {
           ))}
         </select>
       </div>
-      <div className="nameList">
-        {!items.length && <p>Совпадений нет. Можно ввести любое имя вручную.</p>}
+      {!items.length && <p>Совпадений нет. Можно ввести любое имя вручную.</p>}
+      <ul className="optionList nameList" aria-label="Имена и фамилии">
         {items.map(({ field, spellings, usage, meaning, origin, sources }) => (
-          <article key={spellings[0]}>
-            <div className="nameActions">
-              <small>{field === 'firstName' ? 'Имя' : 'Фамилия'}</small>
-              {spellings.map((name) => (
-                <button
-                  key={name}
-                  className={c[field] === name ? 'accent' : 'border'}
-                  aria-pressed={c[field] === name}
-                  onClick={() => update(field, name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <p>{meaning}</p>
-            <small>{origin}</small>
-            <br />
-            <small>
-              <strong>Где встречается</strong> · {usage.join(', ')}
-            </small>
-            <details>
-              <summary>Источники</summary>
-              {sources.map((url) => (
-                <code key={url}>{url}</code>
-              ))}
-            </details>
-          </article>
+          <OptionRow
+            key={field + spellings[0]}
+            name={spellings[0]}
+            info={
+              <>
+                <p>{meaning}</p>
+                <small>
+                  {origin} · Где встречается: {usage.join(', ')}
+                </small>
+                <details>
+                  <summary>Источники</summary>
+                  {sources.map((url) => (
+                    <code key={url}>{url}</code>
+                  ))}
+                </details>
+              </>
+            }
+          >
+            <small>{field === 'firstName' ? 'Имя' : 'Фамилия'}</small>
+            {spellings.map((name) => (
+              <button
+                key={name}
+                className={c[field] === name ? 'accent' : ''}
+                aria-pressed={c[field] === name}
+                onClick={() => update(field, name)}
+              >
+                {name}
+              </button>
+            ))}
+          </OptionRow>
         ))}
-      </div>
-      <small>Нажмите на написание, чтобы вставить его. Места употребления приведены для примера.</small>
+      </ul>
     </>
   )
 }
@@ -200,58 +244,135 @@ async function uploadPortrait(slot: Expression, file: File) {
     d.character.portraits[slot] = ref
   })
 }
+const levels = { low: 'Сдержанно', normal: 'Обычно', high: 'Ярко' }
+const variations = {
+  joy: { low: 'Улыбка', high: 'Восторг' },
+  anger: { low: 'Досада', high: 'Ярость' },
+  sadness: { low: 'Хандра', high: 'Отчаяние' },
+  fear: { low: 'Тревога', high: 'Ужас' },
+  surprise: { low: 'Интерес', high: 'Изумление' },
+}
+function SketchChoice({ slot, level }: { slot: Expression; level: EmotionIntensity }) {
+  const preview = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    preview.current?.replaceChildren(emotionPreview(slot, level))
+  }, [slot, level])
+  const name = labels[slot]
+  const title = slot === 'neutral' ? 'Покой' : level === 'normal' ? name : variations[slot][level]
+  async function choose() {
+    const project = get().doc
+    const original = project.character.portraits[slot]
+    if (original && !confirm('Заменить портрет «' + name + '» эскизом «' + title + '»?')) return
+    const ref = await emotionSketch(slot, level)
+    if (get().doc !== project || original?.hash === ref.hash) return
+    edit((d) => {
+      d.character.portraits[slot] = ref
+    })
+  }
+  return (
+    <button
+      className="sketchChoice"
+      aria-label={'Эскиз: ' + title}
+      onClick={() => void job('Добавляю эскиз', choose)}
+    >
+      <span ref={preview} aria-hidden="true" />
+      {title}
+    </button>
+  )
+}
 function Portraits() {
   const portraits = useStudio((s) => s.doc.character.portraits)
+  const empty = expressions.filter((slot) => !portraits[slot])
+  async function fillSketches() {
+    const project = get().doc
+    const sketches = await Promise.all(empty.map((slot) => emotionSketch(slot)))
+    if (get().doc !== project) return
+    edit((d) => {
+      empty.forEach((slot, i) => {
+        d.character.portraits[slot] ??= sketches[i]
+      })
+    })
+  }
   return (
     <>
-      <p>
-        Загрузите свои рисунки в PNG, JPEG или WebP до 16 МиБ каждый. Можно оставить часть мест пустыми.
-      </p>
-      <div className="portraitGrid">
-        {expressions.map((slot) => {
-          const ref = portraits[slot]
-          const name = labels[slot]
-          return (
-            <div className="portraitTile" key={slot}>
-              <button
-                aria-label={(ref ? 'Заменить ' : 'Загрузить ') + name}
-                onClick={() =>
-                  pick(
-                    'image/png,image/webp,image/jpeg',
-                    (file) => void job('Проверяю портрет', () => uploadPortrait(slot, file)),
-                  )
-                }
-              >
-                {ref ? (
-                  <Asset asset={ref} alt={name} />
-                ) : (
-                  <>
-                    <ImagePlus />
-                    <small>Загрузить</small>
-                  </>
-                )}
-              </button>
-              <div className="row">
-                <strong>{name}</strong>
-                <span className="grow" />
-                {ref && (
-                  <button
-                    className="mini"
-                    aria-label={'Удалить ' + name}
-                    onClick={() =>
-                      edit((d) => {
-                        delete d.character.portraits[slot]
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        })}
+      <div className="row">
+        <button
+          className="accent"
+          disabled={!empty.length}
+          onClick={() => void job('Добавляю эскизы', fillSketches)}
+        >
+          <PencilLine />
+          Заполнить пустые места эскизами
+        </button>
+        <small className="grow">
+          Выберите эскиз мимики для «Формы 01» или загрузите свой рисунок (PNG, JPEG или WebP до 16 МиБ).
+        </small>
       </div>
+      <table className="emotionChart" aria-label="Эскизы мимики">
+        <thead>
+          <tr>
+            <th scope="col">В проекте</th>
+            {intensities.map((level) => (
+              <th scope="col" key={level}>
+                {levels[level]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {expressions.map((slot) => {
+            const ref = portraits[slot]
+            const name = labels[slot]
+            const action = ref ? 'Заменить' : 'Загрузить'
+            return (
+              <tr className="portraitTile" key={slot}>
+                <th scope="row">
+                  <div className="row">
+                    <button
+                      className="portraitPick"
+                      aria-label={action + ' ' + name}
+                      onClick={() =>
+                        pick(
+                          'image/png,image/webp,image/jpeg',
+                          (file) => void job('Проверяю портрет', () => uploadPortrait(slot, file)),
+                        )
+                      }
+                    >
+                      <span className="portraitThumb">
+                        {ref ? <Asset asset={ref} alt={name} /> : <ImagePlus />}
+                      </span>
+                      <span>
+                        {name}
+                        <small>{action}</small>
+                      </span>
+                    </button>
+                    {ref && (
+                      <button
+                        className="mini"
+                        aria-label={'Удалить ' + name}
+                        onClick={() =>
+                          edit((d) => {
+                            delete d.character.portraits[slot]
+                          })
+                        }
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
+                  </div>
+                </th>
+                {intensities.map((level) => (
+                  <td key={level}>
+                    {(slot !== 'neutral' || level === 'normal') && (
+                      <SketchChoice slot={slot} level={level} />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </>
   )
 }

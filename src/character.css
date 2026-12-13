@@ -54,7 +54,6 @@
   font-weight: 500;
 }
 .profileGrid,
-.portraitGrid,
 .nameSearch {
   display: grid;
   gap: 12px;
@@ -63,32 +62,44 @@
 .nameSearch {
   grid-template-columns: 1.4fr 1fr 1.2fr;
 }
+.optionList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.optionList li {
+  border-bottom: 1px solid var(--edge);
+}
+.optionLine {
+  padding: 3px 4px;
+}
+.optionChoices {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.optionChoices small {
+  width: 66px;
+  padding-left: 6px;
+}
+.optionChoices button {
+  padding: 4px 8px;
+  color: #c0b6ff;
+}
+.optionChoices button:hover {
+  color: white;
+}
+.optionInfo {
+  padding: 2px 12px 9px;
+  color: #babacc;
+  line-height: 1.55;
+}
 .nameList {
-  display: grid;
-  gap: 8px;
   overflow: auto;
   min-height: 165px;
   padding-right: 4px;
-}
-.nameList article,
-.suggestion {
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #18181f;
-  border: 1px solid #343440;
-}
-.nameActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  align-items: center;
-  margin-bottom: 7px;
-}
-.nameActions small {
-  min-width: 66px;
-}
-.nameActions button {
-  padding: 4px 10px;
 }
 .nameList summary {
   color: #b8afff;
@@ -100,42 +111,73 @@
   user-select: text;
   font-size: 12px;
 }
-.profileGrid .suggestion {
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  white-space: normal;
-}
-.suggestion strong {
-  color: #c0b6ff;
-}
-.portraitGrid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.portraitTile > button {
+.emotionChart {
+  --thumb: clamp(38px, 10vh - 26px, 54px);
   width: 100%;
-  height: clamp(120px, 22vh, 195px);
-  flex-direction: column;
-  border: 1px dashed #575469;
-  background: #18181f;
-  padding: 6px;
+  table-layout: fixed;
+  border-spacing: 0;
 }
-.portraitTile > button:hover {
-  border-color: var(--accent);
-  background: #28253e;
+.emotionChart th,
+.emotionChart td {
+  padding: 2px;
+  border-bottom: 1px solid var(--edge);
 }
-.portraitTile > button svg.lucide {
+.emotionChart th:first-child {
+  width: 31%;
+  border-right: 1px solid var(--edge);
+  padding-right: 6px;
+}
+.emotionChart thead th {
+  padding: 5px;
   color: #b8afff;
-  width: 27px;
-  height: 27px;
+  font-size: 12px;
 }
-.portraitTile img {
-  height: 100%;
+.emotionChart .row {
+  gap: 2px;
+}
+.sketchChoice,
+.portraitPick {
   width: 100%;
-  object-fit: contain;
+  padding: 2px 4px;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 12px;
 }
-.portraitTile .row {
-  height: 34px;
+.sketchChoice {
+  color: #cac9da;
+}
+.sketchChoice:hover,
+.portraitPick:hover {
+  background: #8170ff24;
+}
+.sketchChoice canvas,
+.portraitThumb {
+  display: block;
+  width: var(--thumb);
+  height: calc(var(--thumb) * 1.2);
+}
+.portraitPick {
+  flex: 1;
+  text-align: left;
+}
+.portraitPick small {
+  display: block;
+  font-weight: 500;
+}
+.portraitThumb {
+  flex: none;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  background: #18181f;
+  border: 1px dashed #575469;
+  border-radius: 6px;
+  color: #b8afff;
+}
+.portraitThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .dialog.sheet,
 .dialog.export:has(.sheetOptions) {

@@ -11,6 +11,8 @@ import { checkCharacter } from './character.mjs'
 import { checkMovement } from './movement.mjs'
 import { checkLayerOrder } from './layers.mjs'
 import { checkSheet } from './sheet.mjs'
+import { checkEmotions } from './emotions.mjs'
+import { checkOptions } from './options.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -86,6 +88,8 @@ try {
     await checkConversion(openDemo, browser, url, dir)
     await checkCharacter(openDemo, browser, url)
     await checkSheet(openDemo)
+    await checkEmotions(openDemo)
+    await checkOptions(openDemo)
   }
 } finally {
   await browser?.close()
