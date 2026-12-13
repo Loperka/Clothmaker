@@ -3,6 +3,7 @@ import { references, pathFor, blob, blobs, hash, fingerprint } from './images'
 import type { BaseFile, ProjectFile, LibraryFile, LegacyProject } from './models'
 import { characterSchema, imageRef } from './character'
 import { directions } from './geometry'
+import { compatible } from './fit'
 import { z } from 'zod'
 export type Archive = ProjectFile | LibraryFile | BaseFile
 export const ext = { base: 'CltMBase', library: 'CltMLib', project: 'CltMProj' }
@@ -255,7 +256,7 @@ export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive 
 
     for (const i of a.instances) {
       const s = a.snapshots.find((s) => s.id === i.snapshotId)
-      check(s && s.from.baseId === a.base.baseId && s.from.layoutHash === a.base.layoutHash)
+      check(s && compatible(s.from, a.base))
       for (const v of directions)
         if (s.item.views[v]) {
           check(i.transforms[v])

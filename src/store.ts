@@ -363,7 +363,7 @@ export function canReplace() {
 }
 export async function useBase(base: BaseFile) {
   const d = get().doc
-  const changed = !compatibleBase(d.base, base)
+  const changed = !compatible(d.base, base)
   if (
     changed &&
     !d.instances.length &&
@@ -382,7 +382,7 @@ export async function useBase(base: BaseFile) {
     await persist('custom-base', base, true)
     await prefs({ base: 'custom-base' })
   } else await prefs({ base: undefined })
-  if (compatibleBase(d.base, base)) {
+  if (!changed) {
     edit((d) => {
       d.base = base
     })
@@ -394,8 +394,6 @@ export async function useBase(base: BaseFile) {
     replace(next, keep || !!get().copyOf, get().copyOf)
   }
 }
-const compatibleBase = (a: BaseFile, b: BaseFile) =>
-  a.baseId === b.baseId && a.layoutHash === b.layoutHash
 export async function open(bytes: ArrayBuffer, filename: string) {
   const f = await unpack(bytes)
   if (f.kind === 'project') {

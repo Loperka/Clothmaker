@@ -3,6 +3,8 @@ import { blankCharacter } from './character'
 import { neutral, directions } from './geometry'
 import { id } from './images'
 import { info } from './render'
+import { compatible } from './fit'
+export { compatible }
 export function fresh(base: BaseFile, name = 'Новый образ'): ProjectFile {
   return {
     kind: 'project',
@@ -27,8 +29,6 @@ export function asCopy(project: LegacyProject): ProjectFile {
     name: project.name.slice(0, 165).trimEnd() + ' — копия',
   }
 }
-export const compatible = (from: PackInfo, b: BaseFile) =>
-  from.baseId === b.baseId && from.layoutHash === b.layoutHash
 export function add(d: ProjectFile, pack: PackInfo, item: Item, original?: Instance) {
   if (!compatible(pack, d.base)) throw Error('Для этой одежды нужна другая база')
   const { name, version, baseId, layoutHash, packId, author, license } = pack

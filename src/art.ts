@@ -1,6 +1,7 @@
 // Original line drawings. Coordinates are local to the figure's centreline.
 import { create, ctx, content, copy, raster, fit, fingerprint, type Canvas } from './images'
 import { directions, layout, anchors, union } from './geometry'
+import { compatible, konturFit } from './fit'
 import type { BaseFile, LibraryFile, Part, Slot, Item, ImageRef } from './models'
 const black = '#191b28',
   shade = '#1e204139',
@@ -68,8 +69,26 @@ class Ink {
     return out
   }
 }
-// Rear landmarks live entirely on the ink layer. Existing garments rely on
-// the exact silhouette, masks and anchors shared with the front view.
+// The thumb sits on the far side of the relaxed hand. Redraw both ink and
+// mask only below the wrist so rasterisation of the rest of the pose is stable.
+function rearHand(b: Ink) {
+  for (const g of b.g) {
+    g.save()
+    g.beginPath()
+    g.rect(128, 453, 70, 94)
+    g.clip()
+    g.clearRect(128, 453, 70, 94)
+  }
+  b.draw(
+    'M97 372 C100 409 134 427 148 463 C154 476 151 486 155 494 Q156 507 146 526 C142 536 150 540 157 525 L153 536 C151 547 160 547 164 534 C164 545 173 545 177 527 C180 537 186 529 188 515 L191 506 Q192 493 181 465 L180 455 L132 345Z',
+    1,
+    4.2,
+  )
+  b.g.forEach((g) => g.restore())
+  // Follow the arc of the fingers, with the short pinky at the outer edge.
+  b.line('M157 525 Q164 510 164 502 M164 534 Q174 514 173 500 M177 527 Q183 512 182 498', 3.5)
+  b.wash('M154 482 Q158 488 164 494 L163 507 L158 517 L156 517 L159 498Z')
+}
 function rearDetails(b: Ink) {
   // Remove just the point of the chin inside the neck; keep the outer contour.
   b.g[0].clearRect(-21, 164, 42, 20)
@@ -81,11 +100,8 @@ function rearDetails(b: Ink) {
     b.line('M12 181 C12 203 32 213 54 220', 2.8)
     b.line('M54 238 Q35 244 27 255 Q24 274 34 300 Q42 296 48 285', 2.8)
     b.wash('M54 238 Q29 252 34 274 L34 300 Q24 274 27 255 Q35 244 54 238Z')
-    // With the thumbs turned in, the viewer sees the palms from behind.
-    const thumbPad = 'M155 488 C166 486 167 475 158 467'
-    b.line(`M107 358 L118 366 Q124 362 124 354 ${thumbPad} M165 496 Q175 492 184 495`, 2.6)
-    b.wash(`${thumbPad} Q164 481 141 501Z`)
-    b.line('M161 511 Q163 506 162 502 M169 517 Q171 512 171 505 M179 516 L180 507', 3.3)
+    rearHand(b)
+    b.line('M107 358 L118 366 Q124 362 124 354 M160 473 Q164 480 164 488', 2.6)
     // Sacral dimples and the crease behind the knee.
     b.line('M9 452 Q17 446 27 444 M52 729 Q69 739 85 723 M62 739 Q68 750 67 767', 2.6)
     // The foreshortened forefoot sits behind the heel.
@@ -489,7 +505,7 @@ export async function makeDemo() {
     name: 'Форма 01',
     baseId: guid(1),
     layoutHash: '',
-    version: '1.0.2',
+    version: '1.0.3',
     canvas: { width: 1920, height: 1080 },
     views,
     line: await raster(baseInk[0]),
@@ -559,7 +575,8 @@ export async function makeDemo() {
     author: { name: 'Clothmaker' },
     items,
     baseId: base.baseId,
-    layoutHash: base.layoutHash,
+    // Kontur itself has not changed; preserve its original fitting key.
+    layoutHash: compatible(konturFit, base) ? konturFit.layoutHash : base.layoutHash,
     preview: await raster(cover, true),
     packId: guid(2),
   }
