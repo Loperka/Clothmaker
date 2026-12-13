@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  ArrowLeft,
   BookOpen,
   CircleHelp,
   ImagePlus,
@@ -8,6 +9,7 @@ import {
   PencilLine,
   Plus,
   ScanFace,
+  SlidersHorizontal,
   Trash2,
   UserRound,
 } from 'lucide-react'
@@ -17,7 +19,14 @@ import { Asset } from './Asset'
 import { edit, get, job, notify, set, useStudio } from './store'
 import { raster, readPicture, register } from './images'
 import { findNames, usages } from './nameCatalog'
-import { emotionPreview, emotionSketch, intensities, type EmotionIntensity } from './emotionSketches'
+import {
+  emotionPreview,
+  emotionSketch,
+  intensities,
+  sketchWidth,
+  type EmotionIntensity,
+  type EmotionMix,
+} from './emotionSketches'
 import {
   descriptions,
   expressions,
@@ -252,28 +261,147 @@ const variations = {
   fear: { low: 'Тревога', high: 'Ужас' },
   surprise: { low: 'Интерес', high: 'Изумление' },
 }
+const sketchTitle = (slot: Expression, level: EmotionIntensity) =>
+  slot === 'neutral' ? 'Покой' : level === 'normal' ? labels[slot] : variations[slot][level]
+
+async function applySketch(slot: Expression, strength: EmotionIntensity | EmotionMix) {
+  const project = get().doc
+  const original = project.character.portraits[slot]
+  const title =
+    typeof strength === 'string' ? 'эскизом «' + sketchTitle(slot, strength) + '»' : 'новым эскизом'
+  if (original && !confirm('Заменить портрет «' + labels[slot] + '» ' + title + '?')) return false
+  const ref = await emotionSketch(slot, strength)
+  if (get().doc !== project) return false
+  if (original?.hash !== ref.hash) {
+    edit((d) => {
+      d.character.portraits[slot] = ref
+    })
+  }
+  return true
+}
+
+const parts = ['brows', 'eyes', 'mouth'] as const
+const partNames = { brows: 'Брови', eyes: 'Глаза', mouth: 'Рот' }
+const uniform = (level: EmotionIntensity): EmotionMix => ({ brows: level, eyes: level, mouth: level })
+
+function ExpressionMixer({ close }: { close: () => void }) {
+  const [slot, chooseSlot] = useState<Exclude<Expression, 'neutral'>>('joy')
+  const [base, chooseBase] = useState<EmotionIntensity>('normal')
+  const [mix, adjust] = useState(() => uniform(base))
+  const original = useRef<HTMLDivElement>(null)
+  const preview = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    original.current?.replaceChildren(emotionPreview(slot, base, sketchWidth))
+  }, [slot, base])
+  useLayoutEffect(() => {
+    preview.current?.replaceChildren(emotionPreview(slot, mix, sketchWidth))
+  }, [slot, mix])
+  return (
+    <>
+      <div className="row mixTools">
+        <button className="border" onClick={close}>
+          <ArrowLeft />К эскизам
+        </button>
+        <span className="grow" />
+        <label>
+          Эмоция
+          <select
+            autoFocus
+            value={slot}
+            onChange={(e) => {
+              chooseSlot(e.target.value as typeof slot)
+              adjust(uniform(base))
+            }}
+          >
+            {expressions
+              .filter((s) => s !== 'neutral')
+              .map((s) => (
+                <option key={s} value={s}>
+                  {labels[s]}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Основа
+          <select
+            value={base}
+            onChange={(e) => {
+              const level = e.target.value as EmotionIntensity
+              chooseBase(level)
+              adjust(uniform(level))
+            }}
+          >
+            {intensities.map((level) => (
+              <option key={level} value={level}>
+                {sketchTitle(slot, level)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="mixCompare">
+        <figure>
+          <div ref={original} />
+          <figcaption>Основа: {sketchTitle(slot, base)}</figcaption>
+        </figure>
+        <figure>
+          <div ref={preview} />
+          <figcaption>Ваш вариант</figcaption>
+        </figure>
+      </div>
+      {parts.map((part) => (
+        <div key={part} className="row mixPart" role="group" aria-label={partNames[part]}>
+          <strong>{partNames[part]}</strong>
+          <div className="seg">
+            {intensities.map((level) => (
+              <button
+                key={level}
+                className={mix[part] === level ? 'on' : ''}
+                aria-pressed={mix[part] === level}
+                onClick={() => adjust({ ...mix, [part]: level })}
+              >
+                {levels[level]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="row">
+        <button
+          className="border"
+          disabled={parts.every((p) => mix[p] === base)}
+          onClick={() => adjust(uniform(base))}
+        >
+          Сбросить
+        </button>
+        <span className="grow" />
+        <small>Пока это только предпросмотр.</small>
+        <button
+          className="primary"
+          onClick={() =>
+            void job('Добавляю эскиз', async () => {
+              if (await applySketch(slot, mix)) close()
+            })
+          }
+        >
+          Применить эскиз
+        </button>
+      </div>
+    </>
+  )
+}
 function SketchChoice({ slot, level }: { slot: Expression; level: EmotionIntensity }) {
   const preview = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     preview.current?.replaceChildren(emotionPreview(slot, level))
   }, [slot, level])
-  const name = labels[slot]
-  const title = slot === 'neutral' ? 'Покой' : level === 'normal' ? name : variations[slot][level]
-  async function choose() {
-    const project = get().doc
-    const original = project.character.portraits[slot]
-    if (original && !confirm('Заменить портрет «' + name + '» эскизом «' + title + '»?')) return
-    const ref = await emotionSketch(slot, level)
-    if (get().doc !== project || original?.hash === ref.hash) return
-    edit((d) => {
-      d.character.portraits[slot] = ref
-    })
-  }
+  const title = sketchTitle(slot, level)
   return (
     <button
       className="sketchChoice"
       aria-label={'Эскиз: ' + title}
-      onClick={() => void job('Добавляю эскиз', choose)}
+      onClick={() => void job('Добавляю эскиз', () => applySketch(slot, level))}
     >
       <span ref={preview} aria-hidden="true" />
       {title}
@@ -281,7 +409,14 @@ function SketchChoice({ slot, level }: { slot: Expression; level: EmotionIntensi
   )
 }
 function Portraits() {
+  const [mixing, setMixing] = useState(false)
+  const customize = useRef<HTMLButtonElement>(null)
   const portraits = useStudio((s) => s.doc.character.portraits)
+  function backToSketches() {
+    setMixing(false)
+    requestAnimationFrame(() => customize.current?.focus())
+  }
+  if (mixing) return <ExpressionMixer close={backToSketches} />
   const empty = expressions.filter((slot) => !portraits[slot])
   async function fillSketches() {
     const project = get().doc
@@ -304,9 +439,11 @@ function Portraits() {
           <PencilLine />
           Заполнить пустые места эскизами
         </button>
-        <small className="grow">
-          Выберите эскиз мимики для «Формы 01» или загрузите свой рисунок (PNG, JPEG или WebP до 16 МиБ).
-        </small>
+        <button className="border" ref={customize} onClick={() => setMixing(true)}>
+          <SlidersHorizontal />
+          Настроить эскиз
+        </button>
+        <small className="grow">Эскизы «Формы 01» или ваш PNG, JPEG, WebP до 16 МиБ.</small>
       </div>
       <table className="emotionChart" aria-label="Эскизы мимики">
         <thead>

@@ -111,6 +111,37 @@
   user-select: text;
   font-size: 12px;
 }
+.mixTools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mixCompare {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-radius: 12px;
+  background: #18181f;
+  padding: 10px 0;
+}
+.mixCompare figure {
+  text-align: center;
+  margin: 0;
+}
+.mixCompare figure + figure {
+  border-left: 1px solid var(--edge);
+  color: #b8afff;
+}
+.mixCompare canvas {
+  display: block;
+  margin: 0 auto 4px;
+  height: clamp(110px, 34vh - 105px, 218px);
+}
+.mixPart strong {
+  width: 82px;
+}
+.mixPart .seg {
+  flex: 1;
+}
 .emotionChart {
   --thumb: clamp(38px, 10vh - 26px, 54px);
   width: 100%;
@@ -197,6 +228,14 @@
   max-width: 100%;
   max-height: min(52vh, 570px);
   object-fit: contain;
+}
+@media (max-height: 650px) {
+  .profileBody:has(> .mixTools) {
+    gap: 8px;
+  }
+  .mixCompare {
+    padding-block: 5px;
+  }
 }
 @media (max-width: 1180px) {
   header .characterButton {

@@ -2,14 +2,17 @@ import type { Expression } from './character'
 import type { ImageRef } from './models'
 import { create, ctx, raster } from './images'
 
+export const sketchWidth = 640
 export const intensities = ['low', 'normal', 'high'] as const
 export type EmotionIntensity = (typeof intensities)[number]
+export type EmotionMix = Record<'brows' | 'eyes' | 'mouth', EmotionIntensity>
 const ink = '#191b28'
 
 // Одни и те же пропорции «Формы 01», разная работа бровей, век и рта.
 // Координаты глаза и брови даны для правой половины рисунка.
 type Features = {
   brow: string
+  furrow?: string
   eye: string
   iris?: [number, number, number]
   crease?: string
@@ -63,14 +66,16 @@ const faces: Record<Exclude<Expression, 'neutral'>, Record<EmotionIntensity, Fea
       brow: 'M6 107 Q23 103 39 91',
       eye: 'M10 115 L37 107 Q30 127 10 115Z',
       iris: [21, 113, 5],
-      crease: 'M4 98 L7 101 M33 124 L39 119',
+      furrow: 'M4 98 L7 101',
+      crease: 'M33 124 L39 119',
       mouth: 'M-17 153 Q-11 147 -5 147 L7 147 Q13 148 17 151',
     },
     high: {
       brow: 'M4 110 Q17 106 40 87',
       eye: 'M9 117 Q22 106 39 102 Q34 124 9 117Z',
       iris: [21, 112, 4.7],
-      crease: 'M3 96 L5 102 M14 122 Q27 125 38 116',
+      furrow: 'M3 96 L5 102',
+      crease: 'M14 122 Q27 125 38 116',
       mouth: 'M-21 156 C-19 143 -10 142 0 143 C10 142 19 143 21 156 Q0 151 -21 156Z',
       fill: '#fff',
       detail: 'M-18 151 Q0 146 18 151',
@@ -93,7 +98,8 @@ const faces: Record<Exclude<Expression, 'neutral'>, Record<EmotionIntensity, Fea
     high: {
       brow: 'M7 84 C12 96 24 103 39 103',
       eye: 'M10 111 Q21 123 38 121',
-      crease: 'M11 120 Q22 130 33 127 M4 92 L6 97',
+      furrow: 'M4 92 L6 97',
+      crease: 'M11 120 Q22 130 33 127',
       mouth: 'M-18 159 C-11 149 -7 144 0 146 C7 144 11 149 18 159 Q0 153 -18 159Z',
       fill: ink,
       detail: 'M-6 161 Q0 158 6 161',
@@ -110,7 +116,8 @@ const faces: Record<Exclude<Expression, 'neutral'>, Record<EmotionIntensity, Fea
       brow: 'M8 92 Q14 84 25 91 L39 100',
       eye: 'M10 118 C11 98 33 97 37 117 Q24 123 10 118Z',
       iris: [21, 113, 4.7],
-      crease: 'M11 122 Q26 127 35 121 M3 86 L4 90',
+      furrow: 'M3 86 L4 90',
+      crease: 'M11 122 Q26 127 35 121',
       mouth: 'M-18 153 Q-12 141 -3 144 C6 146 12 141 18 153 Q0 149 -18 153Z',
       fill: '#fff',
     },
@@ -118,7 +125,8 @@ const faces: Record<Exclude<Expression, 'neutral'>, Record<EmotionIntensity, Fea
       brow: 'M6 88 Q10 81 20 83 L40 92',
       eye: 'M8 118 C9 89 36 88 39 116 Q25 125 8 118Z',
       iris: [21, 111, 4],
-      crease: 'M3 79 L4 83 M10 123 Q23 130 37 121 M18 130 L27 130',
+      furrow: 'M3 79 L4 83',
+      crease: 'M10 123 Q23 130 37 121 M18 130 L27 130',
       mouth:
         'M-23 157 C-23 147 -16 140 -7 142 Q0 144 7 142 C16 140 23 147 23 157 Q21 161 14 158 Q0 155 -14 158 Q-21 161 -23 157Z',
       fill: ink,
@@ -155,7 +163,7 @@ const faces: Record<Exclude<Expression, 'neutral'>, Record<EmotionIntensity, Fea
 // Предпросмотр не создаёт ресурсов проекта. Для эскиза рисуем те же линии в полном размере.
 export function emotionPreview(
   slot: Expression,
-  intensity: EmotionIntensity = 'normal',
+  intensity: EmotionIntensity | EmotionMix = 'normal',
   width = 160,
 ): HTMLCanvasElement {
   const canvas = create(width, Math.round((width * 6) / 5))
@@ -196,13 +204,28 @@ export function emotionPreview(
     wash,
   )
   paint('M0 120 L-5 133 L2 135', '', 2.3)
-  const { brow, eye, iris, crease, mouth, fill, teeth, tongue, detail } =
-    slot === 'neutral' ? neutral : faces[slot][intensity]
+  const level = (key: keyof EmotionMix) => (typeof intensity === 'string' ? intensity : intensity[key])
+  const part = (key: keyof EmotionMix) => (slot === 'neutral' ? neutral : faces[slot][level(key)])
+  const { brow, furrow } = part('brows')
+  const { eye, iris, crease } = part('eyes')
+  const { mouth, fill, teeth, tongue, detail } = part('mouth')
+  // При широко открытых глазах оставляем просвет под менее поднятыми бровями.
+  let lift = 0
+  if (level('eyes') === 'high') {
+    if (slot === 'fear') lift = { low: 8, normal: 5, high: 0 }[level('brows')]
+    if (slot === 'surprise' && level('brows') === 'low') lift = 2
+  }
+  // Один проход по складкам сохраняет сглаживание готовых эскизов.
+  const folds = [lift ? undefined : furrow, crease].filter(Boolean).join(' ')
   for (const direction of [-1, 1]) {
     g.save()
     g.scale(direction, 1)
+    g.save()
+    g.translate(0, -lift)
     paint(brow, '', 4.3)
-    if (crease) paint(crease, '', 1.8)
+    if (lift && furrow) paint(furrow, '', 1.8)
+    g.restore()
+    if (folds) paint(folds, '', 1.8)
     if (iris) {
       paint(eye, '#fff', 2.5)
       g.clip(new Path2D(eye))
@@ -220,7 +243,7 @@ export function emotionPreview(
 
 export function emotionSketch(
   slot: Expression,
-  intensity: EmotionIntensity = 'normal',
+  intensity: EmotionIntensity | EmotionMix = 'normal',
 ): Promise<ImageRef> {
-  return raster(emotionPreview(slot, intensity, 640))
+  return raster(emotionPreview(slot, intensity, sketchWidth))
 }

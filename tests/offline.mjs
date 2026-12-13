@@ -13,6 +13,7 @@ import { checkLayerOrder } from './layers.mjs'
 import { checkSheet } from './sheet.mjs'
 import { checkEmotions } from './emotions.mjs'
 import { checkOptions } from './options.mjs'
+import { checkMixer } from './mixer.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -90,6 +91,7 @@ try {
     await checkSheet(openDemo)
     await checkEmotions(openDemo)
     await checkOptions(openDemo)
+    await checkMixer(openDemo)
   }
 } finally {
   await browser?.close()
