@@ -4,14 +4,14 @@ Clothmaker помогает собрать костюм на четырёх ви
 
 ## Как скачать
 
-Откройте раздел **Releases** в этом репозитории и выберите нужный файл в списке **Assets** бета-версии 1.0.0-beta.1.
+Скачайте [бета-версию 1.0.0-beta.1](https://github.com/Loperka/Clothmaker/releases/tag/studio-1.0.0-beta.1) или выберите файл в таблице. Для Windows доступны готовые EXE и те же файлы в ZIP.
 
 | Файл | Как использовать |
 | --- | --- |
-| **Clothmaker-Portable.zip** | Распакуйте и запустите EXE на Windows x64. Установка не требуется. |
-| **Clothmaker-Setup.zip** | Распакуйте и запустите установщик для Windows x64. |
-| **Clothmaker-Offline.zip** | Распакуйте и откройте Clothmaker.html в настольном Chrome или Edge. |
-| **Clothmaker-Starter.zip** | Откройте памятку, шаблон манекена и примеры работ. |
+| [Clothmaker-Portable.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Portable.zip) | Распакуйте и запустите EXE на Windows x64. Установка не требуется. |
+| [Clothmaker-Setup.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Setup.zip) | Распакуйте и запустите установщик для Windows x64. |
+| [Clothmaker-Offline.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Offline.zip) | Распакуйте и откройте Clothmaker.html в настольном Chrome или Edge. |
+| [Clothmaker-Starter.zip](https://github.com/Loperka/Clothmaker/releases/download/studio-1.0.0-beta.1/Clothmaker-Starter.zip) | Откройте памятку, шаблон манекена и примеры работ. |
 
 Обе сборки Windows пока без подписи. Проверки редактора проводились в Electron на Linux и в Chromium. Установку на Windows предстоит проверить. Подробности смотрите в [отчёте о проверках](QA.md).
 
