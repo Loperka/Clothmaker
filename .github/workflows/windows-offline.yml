@@ -1,0 +1,61 @@
+name: Windows · автономный ZIP
+
+on:
+  push:
+    branches: [feature/character-studio]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    # Не запускать на удалении ветки или в платном режиме закрытого репозитория.
+    if: github.event.deleted == false && github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Найти Edge или подготовить Chromium
+        run: |
+          $edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA) |
+            Where-Object { $_ } |
+            ForEach-Object { Join-Path $_ 'Microsoft\Edge\Application\msedge.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+          if ($edge) {
+            "CHROMIUM_PATH=$edge" >> $env:GITHUB_ENV
+            "SMOKE_BROWSER=Microsoft Edge $((Get-Item -LiteralPath $edge).VersionInfo.ProductVersion)" >> $env:GITHUB_ENV
+          } else {
+            "SMOKE_BROWSER=Playwright Chromium (Edge не найден)" >> $env:GITHUB_ENV
+            node node_modules/playwright-core/cli.js install chromium --only-shell
+          }
+
+      - name: Собрать ZIP и проверить file:// без сети
+        id: zip
+        run: |
+          Write-Host "$env:GITHUB_REF_NAME @ $env:GITHUB_SHA / $env:SMOKE_BROWSER"
+          npm run check:offline
+
+      - name: Итог проверки
+        if: always()
+        env:
+          RESULT: ${{ steps.zip.outcome }}
+        run: |
+          "### Windows 2025 · ZIP · $env:RESULT" >> $env:GITHUB_STEP_SUMMARY
+          "- Ветка: $env:GITHUB_REF_NAME @ $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          if ($env:SMOKE_BROWSER) { "- Браузер: $env:SMOKE_BROWSER" >> $env:GITHUB_STEP_SUMMARY }
+          if (Test-Path offline/Clothmaker-Offline.zip) {
+            "- SHA-256: $((Get-FileHash offline/Clothmaker-Offline.zip).Hash)" >> $env:GITHUB_STEP_SUMMARY
+          }
