@@ -8,6 +8,7 @@ import JSZip from 'jszip'
 import { chromium } from 'playwright-core'
 import { checkBase, checkConversion } from './projects.mjs'
 import { checkCharacter } from './character.mjs'
+import { checkMovement } from './movement.mjs'
 
 const archive = process.argv[2] ?? 'offline/Clothmaker-Offline.zip'
 const bytes = readFileSync(archive)
@@ -77,6 +78,7 @@ try {
   await chooser.setFiles(project)
   await fresh.getByRole('button', { name: 'Первая примерка', exact: true }).waitFor()
   if (!process.argv[2]) {
+    await checkMovement(openDemo)
     await checkBase(openDemo)
     await checkConversion(openDemo, browser, url, dir)
     await checkCharacter(openDemo, browser, url)

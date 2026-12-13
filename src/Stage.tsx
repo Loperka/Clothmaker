@@ -60,24 +60,31 @@ export function Stage() {
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => resize({ w: e.contentRect.width, h: e.contentRect.height }))
     o.observe(stage.current!)
-    const key = (e: KeyboardEvent) => {
+    const press = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
       if (
-        e.code === 'Space' &&
-        !get().modal &&
-        !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName)
-      ) {
-        e.preventDefault()
-        hold(e.type === 'keydown')
-      }
+        e.code !== 'Space' ||
+        e.isComposing ||
+        get().modal ||
+        /INPUT|TEXTAREA|SELECT/.test(el?.tagName) ||
+        el?.isContentEditable
+      )
+        return
+      e.preventDefault()
+      hold(true)
     }
     const release = () => hold(false)
-    window.addEventListener('keydown', key)
-    window.addEventListener('keyup', key)
+    // За время нажатия фокус мог перейти в поле или диалог.
+    const keyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') release()
+    }
+    window.addEventListener('keydown', press)
+    window.addEventListener('keyup', keyUp, true)
     window.addEventListener('blur', release)
     return () => {
       o.disconnect()
-      window.removeEventListener('keydown', key)
-      window.removeEventListener('keyup', key)
+      window.removeEventListener('keydown', press)
+      window.removeEventListener('keyup', keyUp, true)
       window.removeEventListener('blur', release)
     }
   }, [])
@@ -323,9 +330,16 @@ export function Stage() {
           ))}
         </div>
         <button
-          className={'icon ' + (active?.linked ? 'accent' : '')}
+          className={'view-link ' + (active?.linked ? 'accent' : 'border')}
           disabled={!active}
-          title={active?.linked ? 'Связано · менять все виды' : 'Менять только этот вид'}
+          aria-pressed={active?.linked}
+          title={
+            !active
+              ? 'Выберите вещь'
+              : active.linked
+                ? 'Связано · менять все виды'
+                : 'Менять только этот вид'
+          }
           onClick={() =>
             change((i) => {
               i.linked = !i.linked
@@ -333,6 +347,7 @@ export function Stage() {
           }
         >
           {active?.linked ? <Link2 /> : <Unlink />}
+          {!active ? 'Выберите вещь' : active.linked ? 'Все ракурсы вещи' : 'Только этот ракурс'}
         </button>
       </div>
       <div
