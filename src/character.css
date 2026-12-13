@@ -134,13 +134,65 @@
 .mixCompare canvas {
   display: block;
   margin: 0 auto 4px;
-  height: clamp(110px, 34vh - 105px, 218px);
+  height: clamp(111px, 34vh - 105px, 218px);
 }
 .mixPart strong {
   width: 82px;
 }
 .mixPart .seg {
   flex: 1;
+}
+.profileBody:has(> .emotionChart) {
+  gap: 5px;
+}
+.sketchTools button {
+  padding-inline: 8px;
+}
+.faceCaption {
+  justify-content: space-between;
+}
+.facePicker > .row label {
+  min-height: 32px;
+  padding-inline: 8px;
+  border-radius: 6px;
+}
+.facePicker label {
+  cursor: pointer;
+}
+.facePicker input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--violet);
+}
+.faceOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.faceOption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 14px;
+  background: #18181f;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.faceOption:hover {
+  border-color: #726a9e;
+}
+.faceOption:has(:checked) {
+  background: #8170ff24;
+  border-color: var(--accent);
+}
+.facePicker label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.faceOption canvas {
+  display: block;
+  width: clamp(124px, 26vh - 28px, 176px);
 }
 .emotionChart {
   --thumb: clamp(38px, 10vh - 26px, 54px);
@@ -150,7 +202,7 @@
 }
 .emotionChart th,
 .emotionChart td {
-  padding: 2px;
+  padding: 1px 2px;
   border-bottom: 1px solid var(--edge);
 }
 .emotionChart th:first-child {
@@ -159,7 +211,7 @@
   padding-right: 6px;
 }
 .emotionChart thead th {
-  padding: 5px;
+  padding: 4px;
   color: #b8afff;
   font-size: 12px;
 }
@@ -175,6 +227,7 @@
   font-size: 12px;
 }
 .sketchChoice {
+  display: flex;
   color: #cac9da;
 }
 .sketchChoice:hover,
@@ -228,6 +281,14 @@
   max-width: 100%;
   max-height: min(52vh, 570px);
   object-fit: contain;
+}
+@media (max-height: 690px) {
+  .emotionChart tbody :is(th, td, .portraitPick, .sketchChoice) {
+    padding-block: 0;
+  }
+  .emotionChart thead th {
+    padding-block: 2px;
+  }
 }
 @media (max-height: 650px) {
   .profileBody:has(> .mixTools) {

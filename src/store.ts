@@ -17,6 +17,7 @@ import { id, raster, create, fit } from './images'
 import { fresh, add, remove, compatible, asCopy } from './scene'
 import { activate, asNamedCopy, duplicateScene, maxLooks } from './looks'
 import { hasCharacter } from './character'
+import type { PortraitStyle } from './emotionSketches'
 import { lookup, compose, type Mode } from './render'
 import { directions, delta } from './geometry'
 import basePath from './data/Forma.CltMBase?url&inline'
@@ -72,6 +73,7 @@ interface State {
   pan: { x: number; y: number }
   recovery: Recovery[]
   currentSession: string
+  sketchFace?: Required<PortraitStyle>
 }
 export const useStudio = zustand<State>(() => ({
   doc: null!,
@@ -262,6 +264,7 @@ export function replace(
     zoom: 1,
     pan: { x: 0, y: 0 },
     currentSession: id(),
+    sketchFace: undefined,
   })
   schedule()
 }

@@ -16,6 +16,7 @@ import {
 import { pick } from './App'
 import { Preview } from './Dialogs'
 import { Asset } from './Asset'
+import { FaceCaption, FacePicker } from './SketchFace'
 import { edit, get, job, notify, set, useStudio } from './store'
 import { raster, readPicture, register } from './images'
 import { findNames, usages } from './nameCatalog'
@@ -264,20 +265,54 @@ const variations = {
 const sketchTitle = (slot: Expression, level: EmotionIntensity) =>
   slot === 'neutral' ? 'Покой' : level === 'normal' ? labels[slot] : variations[slot][level]
 
-async function applySketch(slot: Expression, strength: EmotionIntensity | EmotionMix) {
-  const project = get().doc
-  const original = project.character.portraits[slot]
-  const title =
-    typeof strength === 'string' ? 'эскизом «' + sketchTitle(slot, strength) + '»' : 'новым эскизом'
-  if (original && !confirm('Заменить портрет «' + labels[slot] + '» ' + title + '?')) return false
-  const ref = await emotionSketch(slot, strength)
-  if (get().doc !== project) return false
-  if (original?.hash !== ref.hash) {
-    edit((d) => {
-      d.character.portraits[slot] = ref
-    })
+// A face selection changes examples only. This is the single point where an
+// explicit choice can replace one portrait or fill the still-empty slots.
+function applySketches(
+  trigger: HTMLButtonElement,
+  choice?: { slot: Expression; strength: EmotionIntensity | EmotionMix; complete?: () => void },
+) {
+  const { doc, currentSession, sketchFace } = get()
+  const portraits = doc.character.portraits
+  const slots = choice ? [choice.slot] : expressions.filter((slot) => !portraits[slot])
+  if (!slots.length) return
+  if (choice && portraits[choice.slot]) {
+    const { slot, strength } = choice
+    const title =
+      typeof strength === 'string' ? 'эскизом «' + sketchTitle(slot, strength) + '»' : 'новым эскизом'
+    if (!confirm('Заменить портрет «' + labels[slot] + '» ' + title + '?')) return
   }
-  return true
+  void job('Добавляю эскизы · Esc для отмены', async () => {
+    let cancelled = false
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelled = true
+    }
+    window.addEventListener('keydown', cancel)
+    try {
+      const refs = await Promise.all(
+        slots.map((slot) => emotionSketch(slot, choice?.strength, sketchFace)),
+      )
+      // Never land a late result on another look, reopened document or tab.
+      const now = get()
+      if (
+        cancelled ||
+        !trigger.isConnected ||
+        now.modal !== 'character' ||
+        now.doc !== doc ||
+        now.currentSession !== currentSession ||
+        now.sketchFace !== sketchFace
+      )
+        return
+      edit((d) => {
+        slots.forEach((slot, i) => {
+          const prior = d.character.portraits[slot]
+          if (!prior || (choice && prior.hash !== refs[i].hash)) d.character.portraits[slot] = refs[i]
+        })
+      })
+      choice?.complete?.()
+    } finally {
+      window.removeEventListener('keydown', cancel)
+    }
+  })
 }
 
 const parts = ['brows', 'eyes', 'mouth'] as const
@@ -287,15 +322,16 @@ const uniform = (level: EmotionIntensity): EmotionMix => ({ brows: level, eyes: 
 function ExpressionMixer({ close }: { close: () => void }) {
   const [slot, chooseSlot] = useState<Exclude<Expression, 'neutral'>>('joy')
   const [base, chooseBase] = useState<EmotionIntensity>('normal')
+  const face = useStudio((s) => s.sketchFace)
   const [mix, adjust] = useState(() => uniform(base))
   const original = useRef<HTMLDivElement>(null)
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    original.current?.replaceChildren(emotionPreview(slot, base, sketchWidth))
-  }, [slot, base])
+    original.current?.replaceChildren(emotionPreview(slot, base, sketchWidth, face))
+  }, [slot, base, face])
   useLayoutEffect(() => {
-    preview.current?.replaceChildren(emotionPreview(slot, mix, sketchWidth))
-  }, [slot, mix])
+    preview.current?.replaceChildren(emotionPreview(slot, mix, sketchWidth, face))
+  }, [slot, mix, face])
   return (
     <>
       <div className="row mixTools">
@@ -379,10 +415,8 @@ function ExpressionMixer({ close }: { close: () => void }) {
         <small>Пока это только предпросмотр.</small>
         <button
           className="primary"
-          onClick={() =>
-            void job('Добавляю эскиз', async () => {
-              if (await applySketch(slot, mix)) close()
-            })
+          onClick={({ currentTarget }) =>
+            applySketches(currentTarget, { slot, strength: mix, complete: close })
           }
         >
           Применить эскиз
@@ -393,15 +427,16 @@ function ExpressionMixer({ close }: { close: () => void }) {
 }
 function SketchChoice({ slot, level }: { slot: Expression; level: EmotionIntensity }) {
   const preview = useRef<HTMLSpanElement>(null)
+  const face = useStudio((s) => s.sketchFace)
   useLayoutEffect(() => {
-    preview.current?.replaceChildren(emotionPreview(slot, level))
-  }, [slot, level])
+    preview.current?.replaceChildren(emotionPreview(slot, level, 160, face))
+  }, [slot, level, face])
   const title = sketchTitle(slot, level)
   return (
     <button
       className="sketchChoice"
       aria-label={'Эскиз: ' + title}
-      onClick={() => void job('Добавляю эскиз', () => applySketch(slot, level))}
+      onClick={({ currentTarget }) => applySketches(currentTarget, { slot, strength: level })}
     >
       <span ref={preview} aria-hidden="true" />
       {title}
@@ -409,42 +444,39 @@ function SketchChoice({ slot, level }: { slot: Expression; level: EmotionIntensi
   )
 }
 function Portraits() {
-  const [mixing, setMixing] = useState(false)
+  const [panel, show] = useState<'chart' | 'face' | 'mixer'>('chart')
   const customize = useRef<HTMLButtonElement>(null)
+  const face = useRef<HTMLButtonElement>(null)
   const portraits = useStudio((s) => s.doc.character.portraits)
   function backToSketches() {
-    setMixing(false)
-    requestAnimationFrame(() => customize.current?.focus())
+    show('chart')
+    const trigger = panel === 'face' ? face : customize
+    requestAnimationFrame(() => trigger.current?.focus())
   }
-  if (mixing) return <ExpressionMixer close={backToSketches} />
-  const empty = expressions.filter((slot) => !portraits[slot])
-  async function fillSketches() {
-    const project = get().doc
-    const sketches = await Promise.all(empty.map((slot) => emotionSketch(slot)))
-    if (get().doc !== project) return
-    edit((d) => {
-      empty.forEach((slot, i) => {
-        d.character.portraits[slot] ??= sketches[i]
-      })
-    })
-  }
+  if (panel === 'face') return <FacePicker close={backToSketches} />
+  if (panel === 'mixer') return <ExpressionMixer close={backToSketches} />
   return (
     <>
-      <div className="row">
+      <div className="row sketchTools">
+        <button className="border" ref={face} onClick={() => show('face')}>
+          <ScanFace />
+          Лицо эскизов
+        </button>
+        <button className="border" ref={customize} onClick={() => show('mixer')}>
+          <SlidersHorizontal />
+          Настроить эскиз
+        </button>
+        <span className="grow" />
         <button
           className="accent"
-          disabled={!empty.length}
-          onClick={() => void job('Добавляю эскизы', fillSketches)}
+          disabled={expressions.every((slot) => !!portraits[slot])}
+          onClick={({ currentTarget }) => applySketches(currentTarget)}
         >
           <PencilLine />
           Заполнить пустые места эскизами
         </button>
-        <button className="border" ref={customize} onClick={() => setMixing(true)}>
-          <SlidersHorizontal />
-          Настроить эскиз
-        </button>
-        <small className="grow">Эскизы «Формы 01» или ваш PNG, JPEG, WebP до 16 МиБ.</small>
       </div>
+      <FaceCaption />
       <table className="emotionChart" aria-label="Эскизы мимики">
         <thead>
           <tr>
@@ -532,7 +564,7 @@ export function CharacterPanel() {
         <button className="border" onClick={() => set({ modal: '' })}>
           К гардеробу
         </button>
-        <small>Все изменения входят в проект. Сохраните его, чтобы перенести персонажа.</small>
+        <small>Сохраните проект, чтобы перенести карточку и портреты.</small>
       </section>
       <section className="profileContent stack">
         <div className="seg">

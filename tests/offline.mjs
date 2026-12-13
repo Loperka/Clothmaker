@@ -15,6 +15,7 @@ import { checkSheet } from './sheet.mjs'
 import { checkEmotions } from './emotions.mjs'
 import { checkOptions } from './options.mjs'
 import { checkMixer } from './mixer.mjs'
+import { checkFaceChoice } from './faceChoice.mjs'
 import { checkCatalogRecovery } from './catalogRecovery.mjs'
 import { checkLooks } from './looks.mjs'
 import { checkRemoveLook } from './removeLook.mjs'
@@ -97,6 +98,7 @@ try {
     await checkEmotions(openDemo)
     await checkOptions(openDemo)
     await checkMixer(openDemo)
+    await checkFaceChoice(openDemo)
     await checkCatalogRecovery(openDemo)
     await checkLooks(openDemo, browser, url, dir)
     await checkRemoveLook(openDemo)

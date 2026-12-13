@@ -1,11 +1,13 @@
 import type { Expression } from './character'
 import type { ImageRef } from './models'
 import { create, ctx, raster } from './images'
+import { eyeShapes, freckles } from './portraitEyes'
 
 export const sketchWidth = 640
 export const intensities = ['low', 'normal', 'high'] as const
 export type EmotionIntensity = (typeof intensities)[number]
 export type EmotionMix = Record<'brows' | 'eyes' | 'mouth', EmotionIntensity>
+export type PortraitStyle = { eyes?: 'classic' | keyof typeof eyeShapes; freckles?: boolean }
 const ink = '#191b28'
 
 // Одни и те же пропорции «Формы 01», разная работа бровей, век и рта.
@@ -14,7 +16,7 @@ type Features = {
   brow: string
   furrow?: string
   eye: string
-  iris?: [number, number, number]
+  iris?: readonly [number, number, number]
   crease?: string
   mouth: string
   fill?: string
@@ -165,6 +167,7 @@ export function emotionPreview(
   slot: Expression,
   intensity: EmotionIntensity | EmotionMix = 'normal',
   width = 160,
+  style?: PortraitStyle,
 ): HTMLCanvasElement {
   const canvas = create(width, Math.round((width * 6) / 5))
   const g = ctx(canvas)
@@ -203,11 +206,19 @@ export function emotionPreview(
     'M-45 75 Q-54 95 -46 120 L-37 149 Q-28 164 0 178 Q-30 168 -42 149 L-52 119 Q-57 96 -45 75Z',
     wash,
   )
+  if (style?.freckles) {
+    for (const [x, y, radius] of freckles) dot(x, y, radius, '#ac674ad2')
+  }
   paint('M0 120 L-5 133 L2 135', '', 2.3)
   const level = (key: keyof EmotionMix) => (typeof intensity === 'string' ? intensity : intensity[key])
   const part = (key: keyof EmotionMix) => (slot === 'neutral' ? neutral : faces[slot][level(key)])
   const { brow, furrow } = part('brows')
-  const { eye, iris, crease } = part('eyes')
+  const shape = style?.eyes && style.eyes !== 'classic' ? eyeShapes[style.eyes] : undefined
+  const { eye, iris, crease }: Pick<Features, 'eye' | 'iris' | 'crease'> = !shape
+    ? part('eyes')
+    : slot === 'neutral'
+      ? shape.neutral
+      : shape[slot][level('eyes')]
   const { mouth, fill, teeth, tongue, detail } = part('mouth')
   // При широко открытых глазах оставляем просвет под менее поднятыми бровями.
   let lift = 0
@@ -244,6 +255,7 @@ export function emotionPreview(
 export function emotionSketch(
   slot: Expression,
   intensity: EmotionIntensity | EmotionMix = 'normal',
+  style?: PortraitStyle,
 ): Promise<ImageRef> {
-  return raster(emotionPreview(slot, intensity, sketchWidth))
+  return raster(emotionPreview(slot, intensity, sketchWidth, style))
 }
