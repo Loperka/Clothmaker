@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, clipboard, nativeImage } from 'electron'
 import { join, extname, basename } from 'node:path'
-import { readFile, mkdir, writeFile, rename, unlink, stat, copyFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { readFile, mkdir, unlink, stat } from 'node:fs/promises'
+import { withExtension, writeAtomic } from './writer'
 let win: BrowserWindow | null = null
 let active = '',
   loaded = false,
@@ -35,22 +35,6 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(start)
 }
 app.on('window-all-closed', () => app.quit())
-async function writeAtomic(file: string, bytes: Uint8Array, backup = false) {
-  const temp = file + '.' + randomUUID() + '.part'
-  try {
-    await writeFile(temp, bytes, { flush: true })
-    if ((await stat(temp)).size !== bytes.byteLength) throw Error('Не удалось записать файл целиком')
-    if (backup)
-      try {
-        await copyFile(file, file + '.bak')
-      } catch (e: any) {
-        if (e.code !== 'ENOENT') throw e
-      }
-    await rename(temp, file)
-  } finally {
-    await unlink(temp).catch(() => {})
-  }
-}
 async function start() {
   const disk = join(app.getPath('userData'), 'studio-v2')
   await mkdir(disk, { recursive: true })
@@ -103,22 +87,21 @@ async function start() {
     return writeAtomic(storagePath(key), buf)
   })
   handle('forget', (key) => unlink(storagePath(key)).catch(() => {}))
-  handle('save', async (name: string, buf: Uint8Array, reuse: boolean) => {
+  handle('save', async (name: string, buf: Uint8Array, reuse: boolean, copyOf?: string) => {
     if (!(buf instanceof Uint8Array) || !/^\.(cltmproj|cltmlib|cltmbase|png)$/i.test(extname(name)))
       throw Error('Тип файла не поддерживается')
     const project = /\.cltmproj$/i.test(name)
     const extension = extname(name).slice(1)
-    let file = project && reuse ? active : ''
+    let file = project && reuse && !copyOf ? active : ''
     if (!file) {
       const res = await dialog.showSaveDialog(win!, {
         defaultPath: basename(name),
         filters: [{ name: extension, extensions: [extension] }],
       })
       if (res.canceled || !res.filePath) return false
-      file = res.filePath
-      if (extname(file).toLowerCase() !== '.' + extension.toLowerCase()) file += '.' + extension
+      file = withExtension(res.filePath, '.' + extension)
     }
-    await writeAtomic(file, buf, project)
+    await writeAtomic(file, buf, project, copyOf)
     if (project) active = file
     return true
   })

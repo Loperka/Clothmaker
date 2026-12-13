@@ -1,11 +1,13 @@
-import type { Instance, ProjectFile, PackInfo, Item, BaseFile } from './models'
+import type { Instance, ProjectFile, PackInfo, Item, BaseFile, LegacyProject } from './models'
+import { blankCharacter } from './character'
 import { neutral, directions } from './geometry'
 import { id } from './images'
 import { info } from './render'
 export function fresh(base: BaseFile, name = 'Новый образ'): ProjectFile {
   return {
     kind: 'project',
-    formatVersion: '2.0',
+    formatVersion: '2.1',
+    character: blankCharacter(),
     name,
     projectId: id(),
     base,
@@ -14,6 +16,15 @@ export function fresh(base: BaseFile, name = 'Новый образ'): ProjectFi
     savedAt: new Date().toISOString(),
     rows: [{ kind: 'body', visible: true, locked: true }],
     preview: base.line,
+  }
+}
+export function asCopy(project: LegacyProject): ProjectFile {
+  return {
+    ...project,
+    formatVersion: '2.1',
+    projectId: id(),
+    character: blankCharacter(),
+    name: project.name.slice(0, 165).trimEnd() + ' — копия',
   }
 }
 export const compatible = (from: PackInfo, b: BaseFile) =>

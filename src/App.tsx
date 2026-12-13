@@ -29,6 +29,7 @@ import {
 import {
   activePacks,
   canReplace,
+  confirmDownload,
   change,
   choose,
   demo,
@@ -63,7 +64,7 @@ export function pick(accept: string, fn: (f: File) => void) {
   input.click()
 }
 export const openPicker = (accept = '.CltMProj,.CltMLib,.CltMBase') =>
-  pick(accept, (f) => job('Открываю файл', async () => open(await f.arrayBuffer())))
+  pick(accept, (f) => job('Открываю файл', async () => open(await f.arrayBuffer(), f.name)))
 function Header() {
   const s = useStudio(),
     [menu, toggleMenu] = useState(false)
@@ -422,8 +423,8 @@ export function App() {
       }
     }
     const close = desktop?.onClose(() => set({ modal: 'close' })),
-      opened = desktop?.onOpen((_, bytes) => {
-        void job('Открываю файл', () => open(new Uint8Array(bytes).buffer))
+      opened = desktop?.onOpen((name, bytes) => {
+        void job('Открываю файл', () => open(new Uint8Array(bytes).buffer, name))
       })
     desktop?.ready()
     window.addEventListener('keydown', shortcuts)
@@ -442,7 +443,7 @@ export function App() {
       onDrop={(e) => {
         e.preventDefault()
         const f = e.dataTransfer.files[0]
-        if (f) job('Открываю файл', async () => open(await f.arrayBuffer()))
+        if (f) job('Открываю файл', async () => open(await f.arrayBuffer(), f.name))
       }}
     >
       <Header />
@@ -461,8 +462,16 @@ export function App() {
         <span>ПКМ · убрать</span>
         <span>Пробел · переместить холст</span>
         <div className="grow" />
-        <i />
-        {s.doc !== s.saved ? 'Есть изменения' : 'Готово'}
+        {s.downloaded === s.doc && s.doc !== s.saved ? (
+          <button className="accent" onClick={() => job('Подтверждение', confirmDownload)}>
+            <Check /> Файл скачан
+          </button>
+        ) : (
+          <>
+            <i />
+            {s.copyOf ? 'Копия · 2.1' : s.doc !== s.saved ? 'Есть изменения' : 'Готово'}
+          </>
+        )}
         <b />
         <button onClick={() => set({ modal: 'help' })}>
           <CircleHelp />

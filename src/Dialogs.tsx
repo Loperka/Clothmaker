@@ -253,7 +253,7 @@ export function Dialogs() {
                   правки.
                 </p>
               )}
-              {recovery.map((r, j) => (
+              {recovery.map(({ doc: r, copyOf }, j) => (
                 <div className="row pack" key={j}>
                   <div className="grow">
                     <h3>{r.name}</h3>
@@ -265,7 +265,7 @@ export function Dialogs() {
                     className="border"
                     onClick={() => {
                       if (get().doc === get().saved || confirm('Заменить текущую сцену?'))
-                        replace(r, true)
+                        replace(r, true, copyOf)
                     }}
                   >
                     <Undo2 />

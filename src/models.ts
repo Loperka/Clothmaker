@@ -93,7 +93,7 @@ export type Instance = {
 export type Row =
   | { kind: 'body'; visible: boolean; locked: boolean }
   | { kind: 'part'; instanceId: Id; view: View; partId: Id; visible: boolean; mask?: ImageRef }
-export type ProjectFile = Header<'project'> & {
+export type LegacyProject = Header<'project'> & {
   projectId: Id
   name: string
   savedAt: string
@@ -102,4 +102,8 @@ export type ProjectFile = Header<'project'> & {
   instances: Instance[]
   rows: Row[]
   preview: ImageRef
+}
+export type ProjectFile = Omit<LegacyProject, 'formatVersion'> & {
+  formatVersion: '2.1'
+  character: import('./character').Character
 }

@@ -1,6 +1,7 @@
 import WorkerZip from './zip.worker?worker&inline'
 import { references, pathFor, blob, blobs, hash, fingerprint } from './images'
-import type { BaseFile, ProjectFile, LibraryFile } from './models'
+import type { BaseFile, ProjectFile, LibraryFile, LegacyProject } from './models'
+import { characterSchema, imageRef } from './character'
 import { directions } from './geometry'
 import { z } from 'zod'
 export type Archive = ProjectFile | LibraryFile | BaseFile
@@ -14,7 +15,7 @@ const pt = z.object({ x: n, y: n }),
   rect = z.object({ x: small, y: small, width: size, height: size }),
   hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   hashId = z.string().regex(/^[a-f0-9]{64}$/),
-  img = z.object({ hash: hashId, mime: z.enum(['image/png', 'image/webp']) })
+  img = imageRef
 const name = z.string().trim().min(1).max(180),
   txt = z.string().max(2000)
 const header = { formatVersion: z.literal('2.0') },
@@ -98,7 +99,7 @@ const trans = z.object({
   flipY: bool,
   rotation: deg,
 })
-const project = z.object({
+const legacy = z.strictObject({
   ...header,
   kind: z.literal('project'),
   projectId: key,
@@ -135,6 +136,17 @@ const project = z.object({
     ]),
   ),
 })
+const project = legacy.extend({ formatVersion: z.literal('2.1'), character: characterSchema })
+const asset = z.discriminatedUnion('kind', [base, lib])
+export function parseProject(data: unknown): LegacyProject | ProjectFile {
+  const version = (data as { formatVersion?: string } | null)?.formatVersion
+  check(version === '2.0' || version === '2.1', 'Поддерживаются проекты версий 2.0 и 2.1')
+  if (version === '2.0')
+    check(!('character' in (data as object)), 'Карточку персонажа нельзя открыть как проект 2.0')
+  const result = (version === '2.1' ? project : legacy).safeParse(data)
+  check(result.success, 'Некорректное описание проекта: ' + result.error?.issues[0]?.path.join('.'))
+  return result.data
+}
 function worker<T>(payload: object, transfer: Transferable[] = []) {
   return new Promise<T>((resolve, reject) => {
     const w = new WorkerZip()
@@ -162,20 +174,24 @@ export async function pack(a: Archive) {
   await unpack(bytes.slice(0), false)
   return bytes
 }
-export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive> {
+export async function unpack(bytes: ArrayBuffer, cache = true): Promise<Archive | LegacyProject> {
   check(bytes.byteLength <= 512 << 20, 'Архив слишком большой')
   check(
     new Uint8Array(bytes)[0] === 80,
-    'Нужен архив Clothmaker 2.0. Для старого JSON потребуются исходные изображения.',
+    'Нужен архив Clothmaker. Для старого JSON потребуются исходные изображения.',
   )
   const files = await worker<Record<string, Uint8Array<ArrayBuffer>>>({ unpack: bytes }, [bytes])
   const roots = Object.values(root).filter((p) => files[p])
   check(roots.length === 1, 'Не найдено описание документа')
   const obj = JSON.parse(new TextDecoder().decode(files[roots[0]]))
-  check(obj.formatVersion === '2.0', 'Версия формата не поддерживается. Используйте версию 2.0.')
-  const parsed = z.discriminatedUnion('kind', [base, lib, project]).safeParse(obj)
-  check(parsed.success, 'Некорректное описание данных: ' + parsed.error?.issues[0]?.path.join('.'))
-  const a = parsed.data as Archive
+  let a: Archive | LegacyProject
+  if (roots[0] === root.project) a = parseProject(obj)
+  else {
+    check(obj.formatVersion === '2.0', 'Поддерживаются базы и библиотеки версии 2.0')
+    const parsed = asset.safeParse(obj)
+    check(parsed.success, 'Некорректное описание данных: ' + parsed.error?.issues[0]?.path.join('.'))
+    a = parsed.data
+  }
   check(root[a.kind] === roots[0])
   const incoming = new Map<string, Blob>()
   for (const ref of references(a)) {
