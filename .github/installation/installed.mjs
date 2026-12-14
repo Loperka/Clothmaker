@@ -64,6 +64,8 @@ async function run(n, task) {
     timeout: 45000,
     args: ['--user-data-dir=' + profile, ...(n === 2 ? [second] : [])],
   })
+  // Playwright disposes the Electron application object as part of close().
+  const child = app.process()
   try {
     const meta = await app.evaluate(({ app }) => ({
       app: app.getAppPath(),
@@ -170,10 +172,10 @@ async function run(n, task) {
     await task({ p, click, active, save, shot, ready })
     assert.deepEqual(errors, [])
     await app.close()
-    assert.equal(app.process().exitCode, 0)
+    assert.equal(child.exitCode, 0)
     return meta.pid
   } finally {
-    if (app.process().exitCode === null) await app.evaluate(({ app }) => app.exit(1)).catch(() => {})
+    if (child.exitCode === null) await app.evaluate(({ app }) => app.exit(1)).catch(() => {})
   }
 }
 
