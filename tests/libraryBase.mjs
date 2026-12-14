@@ -45,6 +45,9 @@ export async function checkLibraryBase(openDemo) {
     lib.items[0].name = 'Свой эскиз'
   })
   const page = await openDemo()
+  const filter = page.locator('select[title="Библиотеки"]')
+  const [original] = await filter.selectOption({ index: 1 })
+  assert.ok(original)
   const modal = page.getByRole('dialog', { name: 'Нужен другой манекен' })
   const action = button(modal, 'Установить и начать новый проект')
   const before = await keys(page)
@@ -62,6 +65,7 @@ export async function checkLibraryBase(openDemo) {
   await page.keyboard.press('Escape')
   await modal.waitFor({ state: 'hidden' })
   await button(page, 'Городской ритм').waitFor()
+  assert.equal(await filter.inputValue(), original, 'Отмена не должна сбрасывать выбор библиотеки')
   assert.deepEqual(await keys(page), before)
 
   await page.getByTitle('Меню проекта').click()
@@ -111,10 +115,23 @@ export async function checkLibraryBase(openDemo) {
   await button(modal, 'Файл скачан').click()
   await action.click()
   await button(page, 'Новый проект').waitFor()
+  assert.equal(await filter.inputValue(), '')
+  assert.equal(await page.locator('.left .counter').innerText(), '1', 'Скрытый фильтр прежней базы')
   await page.locator('.cardBody').filter({ hasText: 'Свой эскиз' }).click()
   const { doc } = await save(page)
   assert.equal(doc.base.baseId, baseId)
   assert.equal(doc.instances.length, 1)
+
+  // Switching back must not silently restore the stale selection.
+  await button(page, 'Файл скачан').click()
+  await open(page, {
+    name: copy.suggestedFilename(),
+    buffer: readFileSync(await copy.path()),
+    mimeType: 'application/zip',
+  })
+  await button(page, 'До смены').waitFor()
+  assert.equal(await filter.inputValue(), '')
+  assert.equal(await page.locator('.left .counter').innerText(), '14')
   await page.close()
   console.log('PASS', 'Чужая библиотека: отмена без записи, сохранение, новый проект и примерка')
 }

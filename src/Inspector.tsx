@@ -40,7 +40,7 @@ import {
 } from './store'
 import { info, lookup } from './render'
 import { directions, neutral, names, clamp } from './geometry'
-import { moveGroup, reorder } from './scene'
+import { crossBody, moveGroup, reorder, simplePlane } from './scene'
 import { create, encode, ctx, image } from './images'
 import { desktop } from './files'
 import type { Photo, ProjectFile, Instance } from './models'
@@ -618,6 +618,10 @@ export function Inspector({ openBase }: { openBase: (button: HTMLButtonElement) 
     [drag, start] = useState<number>()
   const current = d.instances.find((i) => i.id === selected),
     photos = refs(d, tab === 'refs' && one ? selected : undefined)
+  const plane =
+    !exact && current && (view === 'all' || current.transforms[view])
+      ? simplePlane(d.rows, selected)
+      : undefined
   const seen = new Set<string>()
   const rows = d.rows
     .map((r, j) => ({ r, j }))
@@ -764,7 +768,22 @@ export function Inspector({ openBase }: { openBase: (button: HTMLButtonElement) 
             >
               <Layers2 />
             </button>
-            <div className="grow" />
+            {plane ? (
+              <button
+                className="planeSwitch border"
+                title={
+                  plane === 'ahead'
+                    ? 'Сразу за телом во всех ракурсах'
+                    : 'Сразу перед телом во всех ракурсах'
+                }
+                disabled={current?.locked}
+                onClick={() => edit((doc) => crossBody(doc, selected))}
+              >
+                {plane === 'ahead' ? 'За телом' : 'Перед телом'}
+              </button>
+            ) : (
+              <div className="grow" />
+            )}
             <button className="mini" title="Дублировать" disabled={!current} onClick={duplicate}>
               <Copy />
             </button>

@@ -779,6 +779,16 @@ aside {
   border-bottom: 1px solid var(--edge);
   border-top: 1px solid var(--edge);
 }
+.actions:has(.planeSwitch) {
+  padding-inline: 6px;
+  gap: 3px;
+}
+.planeSwitch {
+  flex: 1;
+  height: 27px;
+  padding: 2px;
+  font-size: 11.5px;
+}
 .props,
 .photos {
   flex: 1;

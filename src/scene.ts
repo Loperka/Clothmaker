@@ -97,6 +97,33 @@ export function remove(d: ProjectFile, key: string) {
   d.rows = d.rows.filter((r) => r.kind === 'body' || r.instanceId !== key)
   d.snapshots = d.snapshots.filter((s) => d.instances.some((i) => i.snapshotId === s.id))
 }
+// Use placed rows (including hidden ones), not the library's suggested plane.
+// Never flatten a multipart garment or one split across the body by the artist.
+export function simplePlane(rows: Row[], key: string) {
+  const base = rows.findIndex((r) => r.kind === 'body')
+  if (base < 0) return
+  const views = new Set<View>()
+  let plane: 'ahead' | 'behind' | undefined
+  for (const [j, r] of rows.entries()) {
+    if (r.kind !== 'part' || r.instanceId !== key) continue
+    const here = j < base ? 'behind' : 'ahead'
+    if (views.has(r.view) || (plane && here !== plane)) return
+    views.add(r.view)
+    plane = here
+  }
+  return plane
+}
+
+export function crossBody(d: ProjectFile, key: string) {
+  if (!d.instances.some((i) => i.id === key && !i.locked)) return
+  const plane = simplePlane(d.rows, key)
+  if (!plane) return
+  const belongs = (r: Row) => r.kind === 'part' && r.instanceId === key
+  const other = d.rows.filter((r) => !belongs(r))
+  const base = other.findIndex((r) => r.kind === 'body')
+  other.splice(plane === 'ahead' ? base : base + 1, 0, ...d.rows.filter(belongs))
+  d.rows = other
+}
 // Строки хранятся снизу вверх. В свёрнутом списке жест задаёт направление,
 // но у каждого ракурса по обе стороны манекена свои границы группы.
 export function moveGroup(d: ProjectFile, from: number, to: number, view: View | 'all') {

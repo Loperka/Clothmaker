@@ -266,6 +266,10 @@ const Wardrobe = memo(function Wardrobe() {
     [pack, select] = useState(''),
     [tag, tags] = useState(''),
     [show, more] = useState(false)
+  // A missing option looks like “all” in the native select. Clear only the
+  // unavailable pack, never a valid pack with zero matching items.
+  const stalePack = pack && !packs.some((p) => keyFor(p) === pack)
+  if (stalePack) select('')
   const data = useMemo(
     () =>
       packs
@@ -281,6 +285,8 @@ const Wardrobe = memo(function Wardrobe() {
     [packs, pack],
   )
   const allTags = useMemo(() => Array.from(new Set(data.flatMap((x) => x.it.tags))), [data])
+  // Wait for the fallback pack list; it may still offer the selected style.
+  if (!stalePack && tag && !allTags.includes(tag)) tags('')
   const list = useMemo(() => {
     const needle = query.toLowerCase().trim()
     return data.filter(

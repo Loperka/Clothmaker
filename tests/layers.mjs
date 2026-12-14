@@ -49,6 +49,29 @@ export async function checkLayerOrder(openDemo) {
   const order = (doc, view) => inView(doc, view).map((r) => r.instanceId ?? 'body')
   // Кнопка меняет целую вещь во всех видах, в отличие от перетаскивания в одном.
   await button(page, 'Анфас').click()
+  await layer(page, 'Бомбер').locator('.layerName').click()
+  await button(page, 'За телом').click()
+  const back = await save(page)
+  for (const v of views) assert.deepEqual(order(back.doc, v), [jacket, 'body', shoes, pants, cap])
+  assert.deepEqual(back.doc.instances, original.doc.instances)
+  await button(page, 'Перед телом').click()
+  const front = (await save(page)).doc
+  for (const v of views) assert.deepEqual(order(front, v), ['body', jacket, shoes, pants, cap])
+  await page.keyboard.press('Control+z')
+  assert.deepEqual((await save(page)).doc.rows, back.doc.rows)
+  await page.keyboard.press('Control+z')
+  assert.deepEqual((await save(page)).doc.rows, original.doc.rows)
+  assert.ok(await page.getByTitle('Отменить (Ctrl Z)').isDisabled())
+  const copy = await openDemo()
+  await open(copy, back.file)
+  await copy.locator('.layerName').last().filter({ hasText: 'Бомбер' }).click()
+  await button(copy, 'Перед телом').waitFor()
+  assert.deepEqual((await save(copy)).doc.rows, back.doc.rows)
+  await copy.close()
+  console.log(
+    'PASS',
+    'Простая вещь: перенос через тело во всех ракурсах, одна отмена на команду, повторное открытие',
+  )
   await layer(page, 'Брюки карго').locator('.layerName').click()
   await page.getByTitle('Выше', { exact: true }).click()
   const byButton = (await save(page)).doc
@@ -72,6 +95,9 @@ export async function checkLayerOrder(openDemo) {
   const detail = (await save(page)).doc
   assert.deepEqual(order(detail, 'front'), [pants, 'body', shoes, jacket, cap])
   for (const v of ['left', 'right', 'back']) assert.deepEqual(inView(detail, v), inView(single, v))
+  await page.getByTitle('Показать детали и порядок').click()
+  await layer(page, 'Брюки карго').locator('.layerName').click()
+  assert.equal(await page.locator('.planeSwitch').count(), 0, 'Mixed planes across views')
   await page.close()
 
   const fixture = await splitOutfit(original)
@@ -86,6 +112,7 @@ export async function checkLayerOrder(openDemo) {
   ]) {
     const step = mixed.getByTitle(action, { exact: true })
     await layer(mixed, name).locator('.layerName').click()
+    assert.equal(await mixed.locator('.planeSwitch').count(), 0, 'Multipart garment')
     await step.click()
     const moved = (await save(mixed)).doc
     const others = (d) => d.rows.filter((r) => r.instanceId !== id)
