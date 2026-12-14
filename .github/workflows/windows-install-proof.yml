@@ -1,4 +1,4 @@
-name: Windows · installed app proof · 1fe4eea
+name: Windows · installed app proof · 29342f8
 on:
   push:
     branches: [qa/windows-install-1fe4eea]
@@ -20,7 +20,7 @@ jobs:
       - name: Fetch unmodified application
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 1fe4eeae0b89ce5b38f1efbc77b4e5a0632e5b8d
+          ref: 29342f84ffcc6cb1a444f5a8cdab34e7c494f9d9
           path: studio
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -32,7 +32,7 @@ jobs:
         run: |
           $sha = git rev-parse HEAD
           $tree = git rev-parse 'HEAD^{tree}'
-          if ($sha -ne '1fe4eeae0b89ce5b38f1efbc77b4e5a0632e5b8d' -or $tree -ne '7d69ceb4fbc4372da39e0fc690bc0bb42254ddae') { throw 'Unexpected source' }
+          if ($sha -ne '29342f84ffcc6cb1a444f5a8cdab34e7c494f9d9' -or $tree -ne '9478602c8e7111e7442b07035ebffbb8f25746cb') { throw 'Unexpected source' }
           Write-Host "Application $sha tree $tree / QA $env:GITHUB_SHA"
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { throw 'Dependency install failed' }
@@ -48,10 +48,11 @@ jobs:
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Clothmaker-1fe4eea-windows-proof
+          name: Clothmaker-29342f8-windows-proof
           retention-days: 7
           if-no-files-found: error
           path: |
             evidence/wardrobe.png
             evidence/face.png
             evidence/reopened.png
+            evidence/hands.png

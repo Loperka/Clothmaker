@@ -20,6 +20,7 @@ const output = resolve('evidence')
 const files = join(RUNNER_TEMP, 'Clothmaker-test-files')
 const first = join(files, 'Городской ритм.CltMProj')
 const second = join(files, 'Городской ритм — образы.CltMProj')
+const hands = join(files, 'Кисти · ' + basename(second))
 const sha = (data) => createHash('sha256').update(data).digest('hex')
 const digest = (file) => sha(readFileSync(file))
 const same = (path, expected) =>
@@ -62,7 +63,7 @@ async function run(n, task) {
     cwd: dirname(exe),
     env,
     timeout: 45000,
-    args: ['--user-data-dir=' + profile, ...(n === 2 ? [second] : [])],
+    args: ['--user-data-dir=' + profile, ...(n === 1 ? [] : [n === 2 ? second : hands])],
   })
   // Playwright disposes the Electron application object as part of close().
   const child = app.process()
@@ -169,6 +170,23 @@ async function run(n, task) {
       fileURLToPath(p.url()).toLowerCase(),
       join(meta.app, 'out', 'renderer', 'index.html').toLowerCase(),
     )
+    // The toolbar becomes available before async composition completes.
+    // Wait for ink in all four real stage views, not just for a mounted canvas.
+    await p.waitForFunction(() => {
+      const c = document.querySelector('.stage .paper > canvas')
+      if (!c || c.width !== 1920 || c.height !== 1080) return false
+      const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      for (let left = 0; left < 1920; left += 480) {
+        let ink = 0
+        for (let y = 16; y < 1080; y += 16)
+          for (let x = left + 8; x < left + 480; x += 16) {
+            const i = (y * 1920 + x) * 4
+            if (pixels[i + 3] > 128 && pixels[i + 2] < 180) ink++
+          }
+        if (ink < 20) return false
+      }
+      return true
+    })
     await task({ p, click, active, save, shot, ready })
     assert.deepEqual(errors, [])
     await app.close()
@@ -179,7 +197,7 @@ async function run(n, task) {
   }
 }
 
-let sourceHash, copyHash, final
+let sourceHash, copyHash, final, handHash
 const beforePid = await run(1, async ({ p, click, active, save, shot, ready }) => {
   await shot('wardrobe')
   await click('Персонаж')
@@ -221,7 +239,7 @@ const beforePid = await run(1, async ({ p, click, active, save, shot, ready }) =
     'PASS native 2.1 and separate 2.2 saved, one extra garment via Ctrl+S, exact backup and intact source',
   )
 })
-const afterPid = await run(2, async ({ p, click, active, shot }) => {
+const afterPid = await run(2, async ({ p, click, active, shot, save }) => {
   assert.equal(await active.inputValue(), final.activeLook.id)
   assert.equal(await active.locator('option').count(), 2)
   assert.equal(await p.locator('.layer[draggable=true]').count(), final.instances.length)
@@ -235,6 +253,28 @@ const afterPid = await run(2, async ({ p, click, active, shot }) => {
   })
   await shot('reopened')
   await click('К гардеробу')
+  await p.getByTitle('Меню проекта').click()
+  await p.getByRole('banner').getByRole('button', { name: 'Манекен', exact: true }).click()
+  await p.waitForFunction(() => document.querySelector('.handOption button')?.disabled === false)
+  const previews = await p
+    .locator('.handOption canvas')
+    .evaluateAll((cs) => cs.map((c) => c.toDataURL()))
+  assert.equal(previews.length, 2)
+  assert.notEqual(previews[0], previews[1])
+  await shot('hands')
+  await save('Сохранить копию с новым контуром кистей', hands)
+  const next = await archive(hands)
+  assert.equal(final.base.version, '1.0.3')
+  assert.equal(next.base.version, '1.0.4')
+  assert.equal(next.formatVersion, '2.2')
+  assert.notEqual(next.projectId, final.projectId)
+  assert.equal(next.name, 'Кисти · ' + final.name)
+  for (const key of ['character', 'activeLook', 'otherLooks', 'instances', 'rows', 'snapshots'])
+    assert.deepEqual(next[key], final[key])
+  handHash = digest(hands)
+  console.log(
+    'PASS distinct hand previews, native Save As to a separate file, both looks and six portraits preserved',
+  )
 })
 assert.notEqual(beforePid, afterPid)
 assert.equal(digest(first), sourceHash)
@@ -242,4 +282,25 @@ assert.equal(digest(second), copyHash)
 assert.ok(!readdirSync(files).some((f) => f.endsWith('.part')))
 console.log(
   'PASS second installed process opened a Cyrillic file argument with a fresh profile: 2 outfits, changed layer count, name and 6 portraits, both files unchanged',
+)
+
+const handPid = await run(3, async ({ p, active }) => {
+  assert.equal(await active.inputValue(), final.activeLook.id)
+  assert.equal(await active.locator('option').count(), 2)
+  await p.getByRole('button', { name: 'Кисти · ' + final.name, exact: true }).waitFor()
+  await p.getByTitle('Меню проекта').click()
+  await p.getByRole('banner').getByRole('button', { name: 'Манекен', exact: true }).click()
+  await p
+    .getByRole('dialog')
+    .getByText(/Здесь выбран новый контур кистей/)
+    .waitFor()
+  await p.keyboard.press('Escape')
+})
+assert.notEqual(afterPid, handPid)
+assert.equal(digest(first), sourceHash)
+assert.equal(digest(second), copyHash)
+assert.equal(digest(hands), handHash)
+assert.ok(!readdirSync(files).some((f) => f.endsWith('.part')))
+console.log(
+  'PASS third empty profile reopened the hand copy with the new contour active; all three projects stayed intact',
 )
