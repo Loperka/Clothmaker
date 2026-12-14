@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
-import { join, resolve, dirname } from 'node:path'
+import { join, resolve, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { execFile } from 'node:child_process'
@@ -18,8 +18,8 @@ const JSZip = require('jszip')
 const exe = join(LOCALAPPDATA, 'Programs', 'Clothmaker', 'Clothmaker.exe')
 const output = resolve('evidence')
 const files = join(RUNNER_TEMP, 'Clothmaker-test-files')
-const first = join(files, 'Примерка 21.CltMProj')
-const second = join(files, 'Смена образа 22.CltMProj')
+const first = join(files, 'Городской ритм.CltMProj')
+const second = join(files, 'Городской ритм — образы.CltMProj')
 const sha = (data) => createHash('sha256').update(data).digest('hex')
 const digest = (file) => sha(readFileSync(file))
 const same = (path, expected) =>
@@ -113,6 +113,23 @@ async function run(n, task) {
     }
     const save = async (label, file) => {
       assert.ok(!existsSync(file))
+      // Keep the app's suggested name. Direct only the initial folder to the clean test directory.
+      // Let the real Windows dialog return its own result, without supplying a mock selection.
+      await app.evaluate(
+        ({ dialog }, { file, expected }) => {
+          const real = dialog.showSaveDialog.bind(dialog)
+          dialog.qaChoice = null
+          dialog.showSaveDialog = async (window, options) => {
+            dialog.showSaveDialog = real
+            if (options.defaultPath !== expected)
+              throw Error('Unexpected suggested filename: ' + options.defaultPath)
+            const result = await real(window, { ...options, defaultPath: file })
+            dialog.qaChoice = { canceled: result.canceled, filePath: result.filePath }
+            return result
+          }
+        },
+        { file, expected: basename(file) },
+      )
       const watcher = promisify(execFile)(
         'powershell.exe',
         [
@@ -128,7 +145,18 @@ async function run(n, task) {
       const [result] = await Promise.all([watcher, click(label)])
       console.log(result.stdout.trim())
       await ready()
+      const chosen = await app.evaluate(({ dialog }) => dialog.qaChoice)
+      console.log(
+        'Windows Save As result:',
+        chosen,
+        'test files:',
+        readdirSync(files),
+        'toast:',
+        await p.locator('.toast').allTextContents(),
+      )
+      assert.equal(chosen?.canceled, false)
       assert.ok(existsSync(file), 'No native project file')
+      same(chosen.filePath, file)
     }
     if (n === 1) await button('Городской ритм').waitFor()
     else await active.waitFor()

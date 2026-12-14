@@ -29,25 +29,14 @@ public static class SaveAsControls {
     }
     [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr w,out int pid);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr w);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW",ExactSpelling=true)]
-    private static extern IntPtr SetName(IntPtr edit,uint msg,IntPtr size,string text,uint flags,uint timeout,out IntPtr result);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW",ExactSpelling=true)]
-    private static extern IntPtr ReadName(IntPtr edit,uint msg,IntPtr size,StringBuilder text,uint flags,uint timeout,out IntPtr result);
     [DllImport("user32.dll",EntryPoint="PostMessageW",ExactSpelling=true)]
     private static extern bool Click(IntPtr button,uint msg,IntPtr wp,IntPtr lp);
-    public static void Choose(int pid,IntPtr[] controls,string file) {
+    public static void Confirm(int pid,IntPtr[] controls) {
         int owner;
         foreach(var c in controls) {
             if(GetWindowThreadProcessId(c,out owner)==0 || owner!=pid || !IsWindowVisible(c) || !IsWindowEnabled(c))
                 throw new InvalidOperationException("The test Save As dialog changed");
         }
-        // ValuePattern is unavailable for this native file-name edit on the hosted VM.
-        IntPtr result;
-        if(SetName(controls[1],0x000C,IntPtr.Zero,file,2,3000,out result)==IntPtr.Zero || result==IntPtr.Zero)
-            throw new InvalidOperationException("Windows did not accept the test file name");
-        var value=new StringBuilder(1024);
-        if(ReadName(controls[1],0x000D,(IntPtr)value.Capacity,value,2,3000,out result)==IntPtr.Zero || value.ToString()!=file)
-            throw new InvalidOperationException("The test file name did not match");
         if(!Click(controls[2],0x00F5,IntPtr.Zero,IntPtr.Zero)) // BM_CLICK on the dialog's Save button
             throw new InvalidOperationException("Windows did not accept the Save click");
     }
@@ -84,8 +73,8 @@ while ($timer.Elapsed.TotalSeconds -lt 30) {
     }
     Write-Host 'Matched file name and save controls'
     Start-Sleep -Milliseconds 500
-    [SaveAsControls]::Choose($AppPid,$controls,$Destination)
-    Write-Host 'Native Save As: confirmed the exact new fixture path and clicked Save via Win32 (no dialog replacement)'
+    [SaveAsControls]::Confirm($AppPid,$controls)
+    Write-Host 'Native Save As: clicked Save via Win32 (real chooser, initial folder set to empty fixture directory)'
     exit 0
 }
 throw "Native dialog controls unavailable: dialog=$($controls[0]) edit=$($controls[1]) button=$($controls[2])"
