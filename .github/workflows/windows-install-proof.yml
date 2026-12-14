@@ -1,4 +1,4 @@
-name: Windows · installed app proof · 5d030d6
+name: Windows · Setup twice and Portable · 5d030d6
 on:
   push:
     branches: [qa/windows-install-1fe4eea]
@@ -6,7 +6,12 @@ permissions:
   contents: read
 
 jobs:
-  setup:
+  package:
+    name: Windows 2025 · ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [Setup, Portable]
     if: github.repository == 'Loperka/Clothmaker' && github.event.repository.private == false && github.event.deleted == false
     runs-on: windows-2025
     timeout-minutes: 18
@@ -41,14 +46,19 @@ jobs:
           npm run build:win
           if ($LASTEXITCODE) { throw 'Windows build failed' }
           git diff --exit-code HEAD
-      - name: Clean NSIS install, real first start, save, reopen and uninstall
+      - name: Same Setup twice on one VM, with uninstall and clean profile between runs
+        if: matrix.check == 'Setup'
         shell: pwsh
-        run: ./qa/.github/installation/setup.ps1
+        run: ./qa/.github/installation/reinstall.ps1
+      - name: Portable smoke on a separate fresh VM
+        if: matrix.check == 'Portable'
+        shell: pwsh
+        run: ./qa/.github/installation/portable.ps1
       - name: Keep only synthetic app screenshots (no project, executable or profile)
-        if: success()
+        if: success() && matrix.check == 'Setup'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Clothmaker-5d030d6-windows-proof
+          name: Clothmaker-5d030d6-reinstall-proof
           retention-days: 7
           if-no-files-found: error
           path: |

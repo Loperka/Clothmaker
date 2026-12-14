@@ -1,3 +1,4 @@
+param([switch]$StartupOnly, [switch]$Reinstall)
 # Disposable hosted runner only. Nothing here is an installer for a user's PC.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
@@ -19,11 +20,17 @@ $classes = 'HKCU:\Software\Classes'
 $projectType = 'Clothmaker Outfit Project'
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:RUNNER_TEMP))
 if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS') { throw 'Expected temporary local NTFS' }
-foreach ($path in @($folder,$appProfile,$reg,$installKey,"HKLM:\Software\$guid","$classes\.CltMProj","$classes\$projectType")) {
+. "$PSScriptRoot/state.ps1"
+Assert-NoInstallation -AfterUninstall:$Reinstall
+foreach ($path in @($folder,$appProfile,$reg,$installKey,"HKLM:\Software\$guid","$classes\$projectType")) {
     if (Test-Path -LiteralPath $path) { throw "Non-empty baseline: $path" }
 }
 if (Get-Process Clothmaker -ErrorAction SilentlyContinue) { throw 'App already running' }
-Write-Host 'PASS clean Windows baseline, no prior app, install key, file association or profile; temp NTFS'
+if ($Reinstall) {
+    Write-Host 'PASS same Windows VM after normal uninstall, no installed app, product keys, active associations or profile; temp NTFS'
+} else {
+    Write-Host 'PASS clean Windows baseline, no prior app, install key, file association or profile; temp NTFS'
+}
 function Identity([string]$path) {
     $file = Get-Item -LiteralPath $path
     $sig = Get-AuthenticodeSignature -LiteralPath $path
@@ -86,9 +93,11 @@ try {
     } finally {
         if (!$first.HasExited) { $first.Kill($true) }
     }
-    # Automation files are never part of the build. They run from a separate checkout.
-    node ./qa/.github/installation/installed.mjs
-    if ($LASTEXITCODE) { throw 'Installed app test failed' }
+    if (!$StartupOnly) {
+        # Automation files are never part of the build. They run from a separate checkout.
+        node ./qa/.github/installation/installed.mjs
+        if ($LASTEXITCODE) { throw 'Installed app test failed' }
+    }
     $complete = $true
 } catch {
     Write-Host "Install test failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
