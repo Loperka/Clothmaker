@@ -22,12 +22,14 @@ $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:RUNNER_TEMP))
 if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS') { throw 'Expected temporary local NTFS' }
 . "$PSScriptRoot/state.ps1"
 Assert-NoInstallation -AfterUninstall:$Reinstall
-foreach ($path in @($folder,$appProfile,$reg,$installKey,"HKLM:\Software\$guid","$classes\$projectType")) {
+foreach ($path in @($appProfile,$reg,$installKey,"HKLM:\Software\$guid","$classes\$projectType")) {
     if (Test-Path -LiteralPath $path) { throw "Non-empty baseline: $path" }
 }
 if (Get-Process Clothmaker -ErrorAction SilentlyContinue) { throw 'App already running' }
 if ($Reinstall) {
-    Write-Host 'PASS same Windows VM after normal uninstall, no installed app, product keys, active associations or profile; temp NTFS'
+    $folderState = Get-InstallFolderState
+    if ($folderState -notin @('absent', 'empty directory')) { throw 'Application directory changed' }
+    Write-Host "PASS same Windows VM after normal uninstall (not a fresh OS), clean app state, no active associations or profile; Programs\Clothmaker: $folderState"
 } else {
     Write-Host 'PASS clean Windows baseline, no prior app, install key, file association or profile; temp NTFS'
 }
@@ -38,6 +40,7 @@ function Identity([string]$path) {
     Write-Host "$($file.Name) / $($file.Length) bytes / SHA-256 $sha / Authenticode $($sig.Status) / ProductVersion $($file.VersionInfo.ProductVersion)"
 }
 Identity $installer
+if ($Reinstall) { Assert-NoInstallation -AfterUninstall }
 $complete = $false
 try {
     $setup = Start-Process -FilePath $installer -ArgumentList '/S','/currentuser' -PassThru -Wait

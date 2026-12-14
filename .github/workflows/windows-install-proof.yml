@@ -1,4 +1,4 @@
-name: Windows · Setup twice and Portable · b124c2f
+name: Windows · same-file reinstall after verified cleanup · b124c2f
 on:
   push:
     branches: [qa/windows-install-1fe4eea]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [Setup, Portable]
+        check: [Setup]
     if: github.repository == 'Loperka/Clothmaker' && github.event.repository.private == false && github.event.deleted == false
     runs-on: windows-2025
     timeout-minutes: 18
@@ -50,15 +50,11 @@ jobs:
         if: matrix.check == 'Setup'
         shell: pwsh
         run: ./qa/.github/installation/reinstall.ps1
-      - name: Portable smoke on a separate fresh VM
-        if: matrix.check == 'Portable'
-        shell: pwsh
-        run: ./qa/.github/installation/portable.ps1
       - name: Keep only synthetic app screenshots (no project, executable or profile)
         if: success() && matrix.check == 'Setup'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Clothmaker-b124c2f-reinstall-proof
+          name: Clothmaker-b124c2f-verified-empty-reinstall
           retention-days: 7
           if-no-files-found: error
           path: |

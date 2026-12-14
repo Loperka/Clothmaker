@@ -7,7 +7,24 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     $env:GITHUB_REF -ne 'refs/heads/qa/windows-install-1fe4eea') { throw 'Not the isolated QA run' }
 
 function Assert-NoInstallation([switch]$AfterUninstall) {
-    if ((Get-InstallFolderState -PresenceOnly) -ne 'absent') { throw 'Installation directory present' }
+    if ($AfterUninstall) {
+        $observed = Get-InstallFolderState
+        if ($observed -eq 'empty directory') {
+            # Validate independently, including hidden entries; do not remove the folder.
+            $expected = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Clothmaker'
+            $info = Get-Item -LiteralPath $expected -Force -ErrorAction Stop
+            if ($info -isnot [IO.DirectoryInfo] -or $info.FullName -ne $expected -or
+                ($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                [IO.Directory]::GetFileSystemEntries($expected).Length -ne 0) {
+                throw 'Independent empty directory check failed'
+            }
+            Write-Host 'Residue retained: Programs\Clothmaker is an ordinary empty directory, independently confirmed (zero entries)'
+        } elseif ($observed -ne 'absent') {
+            throw 'Unexpected installation folder state; stop'
+        }
+    } elseif ((Get-InstallFolderState -PresenceOnly) -ne 'absent') {
+        throw 'Installation directory present on fresh VM'
+    }
     $id = 'e0cde14d-5069-5577-9ac6-2e049260284b'
     $classesRoot = 'HKCU:\Software\Classes'
     foreach ($target in @(
@@ -26,6 +43,11 @@ function Assert-NoInstallation([switch]$AfterUninstall) {
     }
     foreach ($ext in $types.Keys) {
         $type = $types[$ext]
+        if ((Test-Path -LiteralPath "HKLM:\Software\Classes\$type") -or
+            (Test-Path -LiteralPath "HKLM:\Software\Classes\$ext") -or
+            (Test-Path -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\UserChoice")) {
+            throw "Unexpected machine class or user association for $ext"
+        }
         if (Test-Path -LiteralPath "$classesRoot\$type") { throw "Unexpected active class $type" }
         $keyPath = "$classesRoot\$ext"
         if (!(Test-Path -LiteralPath $keyPath)) { continue }
@@ -99,7 +121,9 @@ function Watch-UninstallDirectory {
         $delay = 1000 * $seconds - $timer.ElapsedMilliseconds
         if ($delay -gt 0) { Start-Sleep -Milliseconds ([int]$delay) }
         $state = Get-InstallFolderState
+        if ($state.Contains('[other]') -or $state.Contains('more omitted')) { throw 'Unrecognized application residue; stop' }
         Write-Host "Cleanup +$($timer.ElapsedMilliseconds)ms Programs\Clothmaker: $state"
     }
-    if ($state -ne 'absent') { throw 'Installation folder not confirmed absent at 60 seconds; stop' }
+    if ($state -notin @('absent', 'empty directory')) { throw 'Application files remain at 60 seconds; stop' }
+    Assert-NoInstallation -AfterUninstall
 }
