@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { button, save } from './projects.mjs'
+import { checkFocus } from './focus.mjs'
 
 export async function checkMovement(openDemo) {
+  await checkFocus(openDemo)
   const page = await openDemo()
   await page.waitForFunction(() => document.querySelector('.paper canvas').width === 1920)
   await button(page, 'Анфас').click()

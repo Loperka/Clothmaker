@@ -1,13 +1,15 @@
 import { Check } from 'lucide-react'
 import { job, openProjectCopy, set, type ProjectCopy } from './store'
 
-// Keep Tab and Shift+Tab inside the copy dialog, even after clicking text.
+// Keep Tab and Shift+Tab inside the active dialog, even after clicking text.
 export function keepDialogFocus(dialog: Element) {
   const cycle = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
     const controls = [
-      ...dialog.querySelectorAll<HTMLElement>('button:enabled, input:enabled, summary'),
-    ].filter((el) => el.getClientRects().length)
+      ...dialog.querySelectorAll<HTMLElement>(
+        'button:enabled, input:enabled, select:enabled, textarea:enabled, summary, a[href]',
+      ),
+    ].filter((el) => el.tabIndex >= 0 && el.getClientRects().length)
     const first = controls[0],
       last = controls[controls.length - 1]
     const focused = document.activeElement

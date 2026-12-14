@@ -67,10 +67,21 @@ export function pick(accept: string, fn: (f: File) => void) {
 }
 export const openPicker = (accept = '.CltMProj,.CltMLib,.CltMBase') =>
   pick(accept, (f) => job('Открываю файл', async () => open(await f.arrayBuffer(), f.name)))
-function Header({ openBase }: { openBase: (button: HTMLButtonElement) => void }) {
+function Header({
+  openBase,
+  blocked,
+}: {
+  openBase: (button: HTMLButtonElement) => void
+  blocked: boolean
+}) {
   const s = useStudio(),
     [menu, toggleMenu] = useState(false)
   const m = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dismiss = () => {
+    toggleMenu(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
   useEffect(() => {
     const close = (e: PointerEvent) => {
       if (!m.current?.contains(e.target as Node)) toggleMenu(false)
@@ -79,7 +90,7 @@ function Header({ openBase }: { openBase: (button: HTMLButtonElement) => void })
     return () => window.removeEventListener('pointerdown', close)
   }, [])
   return (
-    <header inert={!!s.busy || s.modal === 'base'}>
+    <header inert={blocked}>
       <div className="brand">
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
           <path fill="#aaa0ff" d="M1 8 16 1l15 7-15 7z" />
@@ -88,8 +99,29 @@ function Header({ openBase }: { openBase: (button: HTMLButtonElement) => void })
         </svg>
         Clothmaker
       </div>
-      <div ref={m} className="file">
-        <button onClick={() => toggleMenu(!menu)} title="Меню проекта">
+      <div
+        ref={m}
+        className="file"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) toggleMenu(false)
+        }}
+        onKeyDown={(e) => {
+          if (!menu) return
+          // Keep the native button/Tab behavior, not the canvas shortcuts underneath.
+          e.stopPropagation()
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            dismiss()
+          } else if ((e.ctrlKey || e.metaKey) && ['KeyS', 'KeyN', 'KeyO'].includes(e.code))
+            e.preventDefault()
+        }}
+      >
+        <button
+          ref={trigger}
+          aria-expanded={menu}
+          onClick={() => toggleMenu(!menu)}
+          title="Меню проекта"
+        >
           <Menu />
           <strong title={s.doc.name}>
             {s.doc.name}
@@ -98,7 +130,7 @@ function Header({ openBase }: { openBase: (button: HTMLButtonElement) => void })
           <ChevronDown size={14} />
         </button>
         {menu && (
-          <div className="popup" onClick={() => toggleMenu(false)}>
+          <div className="popup" onClick={dismiss}>
             <button onClick={newProject}>
               <FilePlus2 />
               Новый проект<kbd>Ctrl N</kbd>
@@ -390,37 +422,44 @@ function Wardrobe() {
 function shortcuts(e: KeyboardEvent) {
   const s = get()
   const el = e.target as HTMLElement
-  if (!s.doc || e.isComposing) return
+  if (!s.doc || e.isComposing || e.defaultPrevented) return
   if (s.busy) {
     if (['Tab', 'Space', 'Enter'].includes(e.code) || ((e.ctrlKey || e.metaKey) && e.code === 'KeyS'))
       e.preventDefault()
     return
   }
+  const ctrl = e.ctrlKey || e.metaKey
+  const editing = /INPUT|SELECT|TEXTAREA/.test(el.tagName) || el.isContentEditable
   if (e.code === 'Escape') {
     if (s.modal) {
       set({ modal: '' })
       return
     }
+    if (editing) return
     if (s.tool !== 'move') set({ tool: 'move' })
     else choose('')
     return
   }
-  if (
-    (e.ctrlKey || e.metaKey) &&
-    e.code === 'KeyS' &&
-    (s.modal === 'character' || s.modal === 'sheet')
-  ) {
-    e.preventDefault()
-    void job('Сохраняю проект', () => saveProject(e.shiftKey))
+  if (s.modal) {
+    if (ctrl && ['KeyS', 'KeyN', 'KeyO'].includes(e.code)) {
+      e.preventDefault()
+      if (e.code === 'KeyS' && (s.modal === 'character' || s.modal === 'sheet'))
+        void job('Сохраняю проект', () => saveProject(e.shiftKey))
+    }
     return
   }
-  const ctrl = e.ctrlKey || e.metaKey
   // Arrow keys belong to the native outfit list. Saving and undoing a look
   // change must still work without moving focus back onto the canvas.
   const outfitCommand =
     ctrl && !e.altKey && el.matches('select[data-outfit]') && ['KeyS', 'KeyZ', 'KeyY'].includes(e.code)
-  if (s.modal || (!outfitCommand && /INPUT|SELECT|TEXTAREA/.test(el.tagName)) || el.isContentEditable)
+  if (!outfitCommand && editing) return
+  if (e.code === 'Tab') {
+    if (!ctrl && !e.shiftKey && !e.altKey && el.matches('.stage')) {
+      e.preventDefault()
+      set({ collapsed: !s.collapsed })
+    }
     return
+  }
   const dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0,
     dy = e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0
   if (ctrl) {
@@ -442,9 +481,6 @@ function shortcuts(e: KeyboardEvent) {
       }
     })
   } else if (e.code === 'Delete' || e.code === 'Backspace') takeOff()
-  else if (e.code === 'Tab' && (el === document.body || el.closest('.middle')))
-    set({ collapsed: !s.collapsed })
-  else if (e.code === 'Tab' && e.shiftKey && !e.altKey && el.matches('button:focus')) return
   else if (!e.altKey && !e.shiftKey && !e.repeat) {
     if (e.code === 'KeyH') set({ mirror: !s.mirror })
     if (e.code === 'KeyS') set({ mode: s.mode === 'silhouette' ? 'color' : 'silhouette' })
@@ -456,7 +492,9 @@ function shortcuts(e: KeyboardEvent) {
 }
 export function App() {
   const s = useStudio()
-  const origin = useRef<HTMLButtonElement | null>(null)
+  // A native compare dialog already makes the rest of the window inert.
+  const blocked = !!s.busy || (!!s.modal && s.modal !== 'compare')
+  const origin = useRef<HTMLElement | null>(null)
   const openBase = (button: HTMLButtonElement) => {
     origin.current = button
     set({ modal: 'base' })
@@ -467,8 +505,8 @@ export function App() {
     if (s.modal === 'base') {
       if (!origin.current?.isConnected)
         origin.current = document.querySelector<HTMLButtonElement>('header .file > button')
-    } else if (!s.busy && origin.current) {
-      if (!s.modal) origin.current.focus({ preventScroll: true })
+    } else if (!s.busy && !s.modal && origin.current) {
+      origin.current.focus({ preventScroll: true })
       origin.current = null
     }
   }, [s.modal, s.busy])
@@ -485,12 +523,23 @@ export function App() {
       opened = desktop?.onOpen((name, bytes) => {
         void job('Открываю файл', () => open(new Uint8Array(bytes).buffer, name))
       })
+    // Capture the opener before React makes it inert. A transition inside
+    // a dialog (e.g. Character → Sheet) must not replace the original opener.
+    const unsubscribe = useStudio.subscribe(({ modal }, previous) => {
+      if (!modal || previous.modal || ['base', 'looks', 'compare'].includes(modal)) return
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== document.body)
+        origin.current = active.closest('.popup')
+          ? document.querySelector('header .file > button')
+          : active
+    })
     desktop?.ready()
     window.addEventListener('keydown', shortcuts)
     window.addEventListener('beforeunload', before)
     return () => {
       window.removeEventListener('keydown', shortcuts)
       window.removeEventListener('beforeunload', before)
+      unsubscribe()
       close?.()
       opened?.()
     }
@@ -505,13 +554,13 @@ export function App() {
         if (f) job('Открываю файл', async () => open(await f.arrayBuffer(), f.name))
       }}
     >
-      <Header openBase={openBase} />
-      <div className="workspace" inert={!!s.busy || s.modal === 'base'}>
+      <Header openBase={openBase} blocked={blocked} />
+      <div className="workspace" inert={blocked}>
         {!s.collapsed && <Wardrobe />}
         <Stage />
         {!s.collapsed && <Inspector openBase={openBase} />}
       </div>
-      <footer inert={!!s.busy || s.modal === 'base'}>
+      <footer inert={blocked}>
         <button onClick={() => set({ collapsed: !s.collapsed })} title="Свернуть панели (Tab)">
           <PanelLeft />
           {s.collapsed ? 'Показать панели' : 'Панели'}

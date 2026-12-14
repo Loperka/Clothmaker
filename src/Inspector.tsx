@@ -1,4 +1,5 @@
 import { Asset } from './Asset'
+import { keepDialogFocus } from './CopyDialog'
 import React, { useState, useRef } from 'react'
 import {
   ChevronRight,
@@ -22,6 +23,7 @@ import {
   PersonStanding,
   Settings2,
   ChevronLeft,
+  X,
 } from 'lucide-react'
 import {
   change,
@@ -59,7 +61,7 @@ export function refs(d: ProjectFile, selected?: string) {
   const ids = new Set(
     d.instances
       .filter((i) =>
-        selected
+        selected !== undefined
           ? i.id === selected
           : i.visible &&
             i.opacity > 0 &&
@@ -93,26 +95,35 @@ async function copyPhoto(p: Photo) {
   else await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })])
   notify('Фотография скопирована')
 }
-function Photos() {
-  const { doc, selected } = useStudio(),
-    [one, filter] = useState(false),
-    [index, select] = useState(-1)
-  const items = refs(doc, one ? selected || 'none' : undefined)
-  React.useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (index < 0) return
-      if (e.code === 'Escape') {
-        e.stopPropagation()
-        select(-1)
-      }
-      if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
-        e.stopPropagation()
-        select((index + (e.code === 'ArrowRight' ? 1 : -1) + items.length) % items.length)
-      }
+function Photos({
+  items,
+  one,
+  filter,
+}: {
+  items: ReturnType<typeof refs>
+  one: boolean
+  filter: (selectedOnly: boolean) => void
+}) {
+  const [index, select] = useState(-1)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const current = items[index]
+  const isOpen = !!current
+  const step = (delta: number) => select((index + items.length + delta) % items.length)
+  React.useLayoutEffect(() => {
+    const node = dialog.current
+    if (!isOpen || !node) {
+      trigger.current?.focus({ preventScroll: true })
+      trigger.current = null
+      return
     }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  })
+    node.showModal()
+    const release = keepDialogFocus(node)
+    return () => {
+      release()
+      node.close()
+    }
+  }, [isOpen])
   return (
     <div className="photos">
       <div className="seg">
@@ -133,7 +144,17 @@ function Photos() {
       )}
       {items.map((p, j) => (
         <section key={j}>
-          <Asset onClick={() => select(j)} asset={p.image} alt={p.caption} />
+          <button
+            className="photoTrigger"
+            aria-haspopup="dialog"
+            aria-label={'Открыть фото: ' + p.item + ', ' + (j + 1)}
+            onClick={(e) => {
+              trigger.current = e.currentTarget
+              select(j)
+            }}
+          >
+            <Asset asset={p.image} alt={p.caption} />
+          </button>
           <strong>{p.item}</strong>
           <p>{p.caption}</p>
           <small>
@@ -145,26 +166,45 @@ function Photos() {
           </button>
         </section>
       ))}
-      {items[index] && (
-        <div className="veil photo" onClick={() => select(-1)}>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              select((index + items.length - 1) % items.length)
-            }}
-          >
+      {current && (
+        <dialog
+          className="veil photo"
+          ref={dialog}
+          aria-label={'Референс: ' + current.item}
+          onCancel={() => select(-1)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) select(-1)
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+          onKeyDown={(e) => {
+            // Let the focus trap handle Tab, never forward edits to the scene.
+            if (e.key === 'Tab') return
+            e.stopPropagation()
+            if ((e.ctrlKey || e.metaKey) && ['KeyS', 'KeyO', 'KeyN'].includes(e.code)) e.preventDefault()
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault()
+              step(e.key === 'ArrowRight' ? 1 : -1)
+            }
+          }}
+        >
+          <button className="icon photoClose" aria-label="Закрыть" onClick={() => select(-1)}>
+            <X />
+          </button>
+          <button aria-label="Предыдущее фото" onClick={() => step(-1)}>
             <ChevronLeft />
           </button>
-          <Asset asset={items[index].image} />
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              select((index + 1) % items.length)
-            }}
-          >
+          <Asset
+            asset={current.image}
+            alt={current.caption || current.item}
+            onClick={() => select(-1)}
+          />
+          <button aria-label="Следующее фото" onClick={() => step(1)}>
             <ChevronRight />
           </button>
-        </div>
+        </dialog>
       )}
     </div>
   )
@@ -561,9 +601,10 @@ export function Inspector({ openBase }: { openBase: (button: HTMLButtonElement) 
   const s = useStudio(),
     { doc: d, tab, selected, focus, view } = s
   const [exact, toggle] = useState(false),
+    [one, filter] = useState(false),
     [drag, start] = useState<number>()
   const current = d.instances.find((i) => i.id === selected),
-    photos = refs(d).length
+    photos = refs(d, tab === 'refs' && one ? selected : undefined)
   const seen = new Set<string>()
   const rows = d.rows
     .map((r, j) => ({ r, j }))
@@ -594,13 +635,19 @@ export function Inspector({ openBase }: { openBase: (button: HTMLButtonElement) 
           <Layers2 />
           Слои
         </button>
-        <button className={tab === 'refs' ? 'selected' : ''} onClick={() => set({ tab: 'refs' })}>
+        <button
+          className={tab === 'refs' ? 'selected' : ''}
+          onClick={() => {
+            if (tab !== 'refs') filter(false)
+            set({ tab: 'refs' })
+          }}
+        >
           <ImageIcon />
-          Референсы {photos || ''}
+          Референсы {photos.length || ''}
         </button>
       </div>
       {tab === 'refs' ? (
-        <Photos />
+        <Photos items={photos} one={one} filter={filter} />
       ) : (
         <>
           <div className="layerList">

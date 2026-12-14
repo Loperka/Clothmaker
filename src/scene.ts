@@ -104,17 +104,34 @@ export function moveGroup(d: ProjectFile, from: number, to: number, view: View |
   const target = d.rows[to]
   if (source?.kind !== 'part' || target?.kind !== 'part' || source.instanceId === target.instanceId)
     return
-  const above = from < to
+  placeGroup(d, source.instanceId, from < to, view, target.instanceId)
+}
+export function reorder(d: ProjectFile, key: string, dir: 1 | -1) {
+  placeGroup(d, key, dir > 0, 'all')
+}
+function placeGroup(d: ProjectFile, key: string, above: boolean, view: View | 'all', targetId?: string) {
   const scope = view === 'all' ? directions : [view]
   const order = (plane: Row[]) => {
     for (const v of scope) {
       const match = (id: string) => (r: Row) => r.kind === 'part' && r.view === v && r.instanceId === id
-      const dest = match(target.instanceId)
-      const edge = above ? plane.findLast(dest) : plane.find(dest)
-      if (!edge) continue
-      const moving = match(source.instanceId)
+      const moving = match(key)
       const group = plane.filter(moving)
       if (!group.length) continue
+
+      // При перетаскивании цель задана. Кнопки выбирают соседнюю вещь за
+      // внешней строкой группы отдельно в каждом ракурсе и на каждой плоскости.
+      let neighbor = targetId
+      if (neighbor === undefined) {
+        const rows = plane.filter((r) => r.kind === 'part' && r.view === v)
+        const edge = rows.indexOf(above ? group.at(-1)! : group[0])
+        const next = rows[edge + (above ? 1 : -1)]
+        if (next?.kind !== 'part') continue
+        neighbor = next.instanceId
+      }
+
+      const dest = match(neighbor)
+      const edge = above ? plane.findLast(dest) : plane.find(dest)
+      if (!edge) continue
       plane = plane.filter((r) => !moving(r))
       plane.splice(plane.indexOf(edge) + (above ? 1 : 0), 0, ...group)
     }
@@ -123,23 +140,4 @@ export function moveGroup(d: ProjectFile, from: number, to: number, view: View |
   const b = d.rows.findIndex((r) => r.kind === 'body')
   const rows = [...order(d.rows.slice(0, b)), d.rows[b], ...order(d.rows.slice(b + 1))]
   if (rows.some((r, i) => r !== d.rows[i])) d.rows = rows
-}
-export function reorder(d: ProjectFile, key: string, dir: 1 | -1) {
-  for (const v of directions) {
-    const rows = d.rows.filter((r) => r.kind === 'body' || r.view === v)
-    const indexes = rows.flatMap((r, i) => (r.kind === 'part' && r.instanceId === key ? [i] : []))
-    if (!indexes.length) continue
-    const edge = dir > 0 ? indexes.at(-1)! : indexes[0],
-      target = rows[edge + dir]
-    if (!target || target.kind === 'body') continue
-    const positions = indexes.filter(
-      (j) => !rows.slice(Math.min(j, edge), Math.max(j, edge) + 1).some((r) => r.kind === 'body'),
-    )
-    d.rows.splice(d.rows.indexOf(target), 1)
-    d.rows.splice(
-      d.rows.indexOf(rows[dir > 0 ? positions[0] : positions.at(-1)!]) + (dir > 0 ? 0 : 1),
-      0,
-      target,
-    )
-  }
 }

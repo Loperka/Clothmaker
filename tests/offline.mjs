@@ -17,6 +17,7 @@ import { checkEmotions } from './emotions.mjs'
 import { checkOptions } from './options.mjs'
 import { checkMixer } from './mixer.mjs'
 import { checkFaceChoice } from './faceChoice.mjs'
+import { checkReferences } from './references.mjs'
 import { checkCatalogRecovery } from './catalogRecovery.mjs'
 import { checkLooks } from './looks.mjs'
 import { checkRemoveLook } from './removeLook.mjs'
@@ -101,6 +102,7 @@ try {
     await checkOptions(openDemo)
     await checkMixer(openDemo)
     await checkFaceChoice(openDemo)
+    await checkReferences(openDemo)
     await checkCatalogRecovery(openDemo)
     await checkLooks(openDemo, browser, url, dir)
     await checkRemoveLook(openDemo)

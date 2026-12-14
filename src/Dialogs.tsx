@@ -1,5 +1,5 @@
 import { Asset } from './Asset'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { X, Download, Plus, Trash2, Undo2 } from 'lucide-react'
 import {
   dismissRecovery,
@@ -193,8 +193,16 @@ export function Dialogs() {
       ? hand
       : undefined
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (modal === 'base' && !busy && ref.current) return keepDialogFocus(ref.current)
+  const entered = useRef('')
+  useLayoutEffect(() => {
+    // LookDialog owns its changing confirmation steps; CompareLooks is native.
+    const dialog = ref.current
+    if (!dialog || busy || modal === 'looks') return
+    // After a busy operation, job() restores the field the artist was editing.
+    if (entered.current !== modal && !dialog.contains(document.activeElement))
+      dialog.querySelector<HTMLButtonElement>('.dialogTitle .icon')?.focus({ preventScroll: true })
+    entered.current = modal
+    return keepDialogFocus(dialog)
   }, [modal, busy])
   if (modal === 'compare')
     return doc.formatVersion === '2.2' ? <CompareLooks doc={doc} close={close} /> : null
@@ -204,8 +212,8 @@ export function Dialogs() {
       inert={!!busy}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && modal !== 'creator' && modal !== 'base') {
-          // Don't let the backdrop blur the restored outfit trigger.
-          if (modal === 'looks') e.preventDefault()
+          // Don't let the backdrop blur the restored trigger.
+          e.preventDefault()
           close()
         }
       }}

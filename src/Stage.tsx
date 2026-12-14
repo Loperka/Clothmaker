@@ -68,10 +68,7 @@ export function Stage() {
         e.isComposing ||
         get().busy ||
         get().modal ||
-        /INPUT|TEXTAREA|SELECT/.test(el?.tagName) ||
-        // Preserve native Space activation on a focused outfit dialog button.
-        (el === document.activeElement && el.matches('button[aria-haspopup="dialog"]')) ||
-        el?.isContentEditable
+        (el !== stage.current && el !== document.body)
       )
         return
       e.preventDefault()
@@ -142,6 +139,7 @@ export function Stage() {
   function start(e: React.PointerEvent) {
     if (e.button === 2 || moving.current || s.busy || !paper.current) return
     e.preventDefault()
+    stage.current?.focus({ preventScroll: true })
     const origin = point(e),
       move = space || e.button === 1,
       handle = (e.target as HTMLElement).dataset.handle
@@ -331,7 +329,15 @@ export function Stage() {
       y: control.y - Math.cos((t!.rotation * Math.PI) / 180) * 24,
     }
   return (
-    <main className="middle">
+    <main
+      className="middle"
+      onClick={(e) => {
+        // Pointer use of the toolbar returns to canvas pan/Tab. Keyboard
+        // users keep their native button focus and can keep tabbing.
+        if (e.detail && (e.target as Element).closest('button'))
+          stage.current?.focus({ preventScroll: true })
+      }}
+    >
       <div className="viewbar">
         <div className="seg">
           {(['all', ...directions] as const).map((v) => (
@@ -364,6 +370,7 @@ export function Stage() {
       <div
         className={'stage ' + (space ? 'hand ' : tool !== 'move' ? 'drawing' : '')}
         ref={stage}
+        tabIndex={-1}
         onPointerDown={start}
         onPointerMove={(e) => {
           if (tool !== 'move') {

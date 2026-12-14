@@ -47,6 +47,15 @@ export async function checkLayerOrder(openDemo) {
   const original = await save(page)
   const [jacket, pants, shoes, cap] = original.doc.instances.map((i) => i.id)
   const order = (doc, view) => inView(doc, view).map((r) => r.instanceId ?? 'body')
+  // Кнопка меняет целую вещь во всех видах, в отличие от перетаскивания в одном.
+  await button(page, 'Анфас').click()
+  await layer(page, 'Брюки карго').locator('.layerName').click()
+  await page.getByTitle('Выше', { exact: true }).click()
+  const byButton = (await save(page)).doc
+  for (const v of views) assert.deepEqual(order(byButton, v), ['body', shoes, jacket, pants, cap], v)
+  await page.keyboard.press('Control+z')
+  assert.deepEqual((await save(page)).doc.rows, original.doc.rows)
+  await button(page.locator('.viewbar'), 'Все виды').click()
   await drag(page)
   const raised = (await save(page)).doc
   for (const v of views) assert.deepEqual(order(raised, v), ['body', shoes, jacket, pants, cap], v)
@@ -69,6 +78,44 @@ export async function checkLayerOrder(openDemo) {
   const mixed = await openDemo()
   await open(mixed, fixture.file)
   await button(mixed, original.doc.name).waitFor()
+  // В анфас у обеих вещей есть детали с обеих сторон тела. Передние строки
+  // перемежаются: брюки, бомбер, кепка, брюки, бомбер. Двигается только выбранная группа.
+  for (const [name, id, action] of [
+    ['Брюки карго', pants, 'Выше'],
+    ['Бомбер', jacket, 'Ниже'],
+  ]) {
+    const step = mixed.getByTitle(action, { exact: true })
+    await layer(mixed, name).locator('.layerName').click()
+    await step.click()
+    const moved = (await save(mixed)).doc
+    const others = (d) => d.rows.filter((r) => r.instanceId !== id)
+    assert.deepEqual(others(moved), others(original.doc), action)
+    assert.deepEqual(moved.instances, original.doc.instances)
+    assert.deepEqual(order(moved, 'right'), ['body', shoes, jacket, pants, cap])
+    const front = inView(moved, 'front')
+    assert.deepEqual(
+      front.filter((r) => [pants, jacket].includes(r.instanceId)),
+      fixture.above,
+      action,
+    )
+    assert.equal(front[2].kind, 'body')
+    if (id === jacket) {
+      // Слева бомбер один за телом, а со спины его нет.
+      for (const v of ['left', 'back']) assert.deepEqual(inView(moved, v), inView(original.doc, v))
+    } else {
+      // Вверх остался только один шаг в правом профиле. Лишний клик на краю
+      // не должен добавлять действие в историю.
+      await step.click()
+      const top = (await save(mixed)).doc
+      assert.deepEqual(order(top, 'right'), ['body', shoes, jacket, cap, pants])
+      for (const v of ['left', 'front', 'back']) assert.deepEqual(inView(top, v), inView(moved, v))
+      await step.click()
+      await mixed.keyboard.press('Control+z')
+      assert.deepEqual((await save(mixed)).doc.rows, moved.rows)
+    }
+    await mixed.keyboard.press('Control+z')
+    assert.deepEqual((await save(mixed)).doc.rows, original.doc.rows)
+  }
   const unaffected = (d) => d.rows.filter((r) => r.instanceId !== pants)
   for (const expected of [fixture.above, fixture.below]) {
     await drag(mixed)
@@ -94,7 +141,7 @@ export async function checkLayerOrder(openDemo) {
   assert.deepEqual(reopened.rows, doc.rows)
   assert.deepEqual(reopened.instances, doc.instances)
   await fresh.close()
-  console.log('PASS', 'Порядок слоёв: четыре вида, один вид, части за манекеном, отмена и перенос')
+  console.log('PASS', 'Порядок слоёв: кнопки и перетаскивание, обе плоскости, ракурсы, отмена и перенос')
 }
 
 if (import.meta.main) {
