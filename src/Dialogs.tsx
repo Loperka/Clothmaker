@@ -4,6 +4,7 @@ import { X, Download, Plus, Trash2, Undo2 } from 'lucide-react'
 import {
   dismissRecovery,
   confirmDownload,
+  type ProjectCopy,
   edit,
   get,
   job,
@@ -29,6 +30,7 @@ import { CharacterPanel } from './CharacterPanel'
 import { SheetExport } from './SheetExport'
 import { CompareLooks } from './CompareLooks'
 import { LookDialog } from './LookSwitcher'
+import { DownloadedCopy, keepDialogFocus } from './CopyDialog'
 import { compatible } from './scene'
 const close = () => set({ modal: '' })
 const titles = {
@@ -185,7 +187,15 @@ function Export() {
 export function Dialogs() {
   const { doc, modal, recovery, packs, prefs, starter, busy, currentSession } = useStudio()
   const [name, rename] = useState(doc.name)
+  const [hand, downloaded] = useState<ProjectCopy>()
+  const pending =
+    modal === 'base' && hand?.source.doc === doc && hand.source.currentSession === currentSession
+      ? hand
+      : undefined
   const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (modal === 'base' && !busy && ref.current) return keepDialogFocus(ref.current)
+  }, [modal, busy])
   if (modal === 'compare')
     return doc.formatVersion === '2.2' ? <CompareLooks doc={doc} close={close} /> : null
   return (
@@ -210,12 +220,12 @@ export function Dialogs() {
         <div className="dialogTitle row">
           <h2>{titles[modal]}</h2>
           <span className="grow" />
-          {modal !== 'looks' && get().downloaded === doc && get().saved !== doc && (
+          {modal !== 'looks' && !pending && get().downloaded === doc && get().saved !== doc && (
             <button className="accent" onClick={() => job('Подтверждение', confirmDownload)}>
               Файл скачан
             </button>
           )}
-          <button className="icon" title="Закрыть" onClick={close}>
+          <button className="icon" title="Закрыть" autoFocus={modal === 'base'} onClick={close}>
             <X />
           </button>
         </div>
@@ -360,7 +370,12 @@ export function Dialogs() {
             </div>
           )}
           {modal === 'creator' && <Creator />}
-          {modal === 'base' && <BaseEditor />}
+          {modal === 'base' &&
+            (pending ? (
+              !busy && <DownloadedCopy pending={pending} />
+            ) : (
+              <BaseEditor onCopy={downloaded} />
+            ))}
           {modal === 'help' && (
             <div className="stack helptext">
               <h3>Примерка</h3>

@@ -2,6 +2,7 @@ import { create, fit, ctx, image, encode, type Canvas } from './images'
 import { compose, type Mode, mannequin } from './render'
 import { palette, refs } from './Inspector'
 import { save } from './files'
+import { baseFileName } from './store'
 import type { ProjectFile, View } from './models'
 import { names } from './geometry'
 import { exportName } from './looks'
@@ -17,7 +18,7 @@ export async function sheet(d: ProjectFile, v?: View, mode: Mode = 'color', clot
   )
 }
 export async function template(d: ProjectFile) {
-  return png(await mannequin(d.base), d.base.name + ' - шаблон')
+  return png(await mannequin(d.base), baseFileName(d.base) + ' - шаблон')
 }
 export async function mood(d: ProjectFile) {
   const photos = refs(d),

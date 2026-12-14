@@ -1253,3 +1253,40 @@ footer i {
 .toast:hover {
   background: #383847;
 }
+
+.baseOverview .preview canvas {
+  max-height: clamp(160px, 100vh - 350px, 320px);
+}
+.baseOverview:has(.handOption) .preview canvas {
+  max-height: clamp(120px, 100vh - 465px, 300px);
+}
+.baseOverview > small {
+  overflow-wrap: anywhere;
+}
+.baseOverview > .row:not(.handOption) button {
+  flex: 1;
+}
+.handOption {
+  gap: 12px;
+}
+.handOption canvas {
+  display: block;
+  background: #e8e4de;
+  border-radius: 8px;
+}
+.handOption small {
+  display: block;
+  text-align: center;
+  margin-top: 3px;
+}
+.handOption button {
+  margin-top: 9px;
+}
+@media (max-height: 700px) {
+  .dialog.base .inside:has(.baseOverview) {
+    padding-block: 14px;
+  }
+  .baseOverview {
+    gap: 8px;
+  }
+}

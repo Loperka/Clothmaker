@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Plus, Trash2, Check, Save, Upload, RefreshCcw, ArrowDownToLine } from 'lucide-react'
 import { pick, openPicker } from './App'
 import { Preview } from './Dialogs'
+import { HandContour } from './HandContour'
+import type { ProjectCopy } from './store'
 import { install, job, notify, saveArchive, set, useBase, useStudio } from './store'
 import {
   create,
@@ -576,7 +578,7 @@ function isolate(c: Canvas, tolerance: number, clear: boolean) {
   ctx(line).putImageData(img, 0, 0)
   return { line, mask }
 }
-export function BaseEditor() {
+export function BaseEditor({ onCopy }: { onCopy: (pending: ProjectCopy) => void }) {
   const { doc, base } = useStudio()
   const [src, source] = useState<Canvas>(),
     [name, label] = useState('Новая база'),
@@ -819,46 +821,49 @@ export function BaseEditor() {
           </button>
         </>
       ) : (
-        <>
+        <div className="stack baseOverview">
           <Preview doc={doc} body />
           <small>
-            {doc.base.name} · {doc.base.canvas.width} × {doc.base.canvas.height} px
+            {doc.base.name} · {doc.base.version} · {doc.base.canvas.width} × {doc.base.canvas.height} px
           </small>
-          <p>
-            Собственная база получает отдельный гардероб. Для готовых вещей используйте их исходную базу.
-          </p>
-          <button
-            className="primary"
-            onClick={() =>
-              pick('image/png,image/jpeg,image/webp', (f) =>
-                job('Подготовка манекена', async () => {
-                  const c = await readPicture(f)
-                  if (c.width < 8) throw Error('Нужен лист из четырёх видов')
-                  source(c)
-                  label(namesOf(f.name))
-                  const pair = isolate(c, tol, white)
-                  adjust(
-                    inferViews(
-                      ctx(pair.mask).getImageData(0, 0, c.width, c.height).data,
-                      c.width,
-                      c.height,
-                    ),
-                  )
-                  layers(pair)
-                }),
-              )
-            }
-          >
-            <Upload />
-            Загрузить свой рисунок
-          </button>
-          <button className="border" onClick={() => openPicker('.CltMBase')}>
-            Открыть .CltMBase
-          </button>
-          <button onClick={() => job('Восстанавливаю базу', () => useBase(base))}>
-            Вернуть встроенную базу
-          </button>
-        </>
+          <HandContour onCopy={onCopy} />
+          <small>
+            Своя база получает отдельный гардероб. Встроенная база — «Форма 01» {base.version}.
+          </small>
+          <div className="row">
+            <button
+              className="primary"
+              onClick={() =>
+                pick('image/png,image/jpeg,image/webp', (f) =>
+                  job('Подготовка манекена', async () => {
+                    const c = await readPicture(f)
+                    if (c.width < 8) throw Error('Нужен лист из четырёх видов')
+                    source(c)
+                    label(namesOf(f.name))
+                    const pair = isolate(c, tol, white)
+                    adjust(
+                      inferViews(
+                        ctx(pair.mask).getImageData(0, 0, c.width, c.height).data,
+                        c.width,
+                        c.height,
+                      ),
+                    )
+                    layers(pair)
+                  }),
+                )
+              }
+            >
+              <Upload />
+              Загрузить свой рисунок
+            </button>
+            <button className="border" onClick={() => openPicker('.CltMBase')}>
+              Открыть .CltMBase
+            </button>
+            <button onClick={() => job('Восстанавливаю базу', () => useBase(base))}>
+              Вернуть встроенную базу
+            </button>
+          </div>
+        </div>
       )}
     </div>
   )

@@ -557,7 +557,7 @@ function Properties({ i }: { i: Instance }) {
     </div>
   )
 }
-export function Inspector() {
+export function Inspector({ openBase }: { openBase: (button: HTMLButtonElement) => void }) {
   const s = useStudio(),
     { doc: d, tab, selected, focus, view } = s
   const [exact, toggle] = useState(false),
@@ -648,8 +648,9 @@ export function Inspector() {
                   <button
                     className="layerName"
                     title={body ? d.base.name : data!.it.name}
-                    onClick={() => {
-                      if (!data) set({ modal: 'base' })
+                    aria-haspopup={body ? 'dialog' : undefined}
+                    onClick={(e) => {
+                      if (!data) openBase(e.currentTarget)
                       else
                         choose(
                           key,
@@ -672,7 +673,8 @@ export function Inspector() {
                     <button
                       className="mini"
                       title="Сменить манекен"
-                      onClick={() => set({ modal: 'base' })}
+                      aria-haspopup="dialog"
+                      onClick={(e) => openBase(e.currentTarget)}
                     >
                       <Settings2 />
                     </button>

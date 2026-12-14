@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { unzipSync } from 'fflate'
 import type { BaseFile, BaseKey } from '../src/models.ts'
 import { canonical } from '../src/geometry.ts'
-import { compatible } from '../src/fit.ts'
+import { compatible, roundedHands } from '../src/fit.ts'
 
 const archives = (name: string) =>
   unzipSync(readFileSync(new URL('../src/data/' + name, import.meta.url)))
@@ -35,4 +35,40 @@ test('Посадка не переносится на другую базу, н�
   assert.ok(!compatible(pack, altered))
   assert.ok(!compatible(pack, { ...base, bodyMask: base.line }))
   assert.ok(!compatible(pack, { ...base, handMask: base.bodyMask }))
+})
+
+test('Округлый край большого пальца: отдельная маска, те же опоры и старые костюмы', () => {
+  const files = archives('Forma-01-Rounded.CltMBase')
+  const variant: BaseFile = JSON.parse(new TextDecoder().decode(files['base.json']))
+  const { canvas, views, bodyMask } = variant
+  assert.equal(base.version, '1.0.3')
+  assert.equal(variant.version, '1.0.4')
+  assert.deepEqual(canvas, base.canvas)
+  assert.deepEqual(views, base.views)
+  assert.deepEqual(variant.handMask, base.handMask)
+  for (const ref of [bodyMask, variant.line, variant.handMask!])
+    assert.equal(sha(files['blobs/' + ref.hash + '.png']), ref.hash)
+  assert.equal(sha(canonical({ canvas, views, bodyMaskHash: bodyMask.hash })), variant.layoutHash)
+  assert.notEqual(bodyMask.hash, base.bodyMask.hash)
+  assert.notEqual(variant.layoutHash, base.layoutHash)
+  for (const previous of [base, pack]) {
+    assert.ok(compatible(previous, variant))
+    assert.ok(compatible(variant, previous))
+  }
+  assert.ok(!roundedHands(base))
+  assert.ok(roundedHands(variant))
+  assert.ok(roundedHands({ ...variant, version: 'другое название' }))
+  const moved = structuredClone(variant)
+  moved.views.back.anchors.hips.x++
+  for (const modified of [
+    moved,
+    { ...variant, baseId: 'c41ac9c1-32f8-4423-8efc-42846b248db3' },
+    { ...variant, bodyMask: base.bodyMask },
+    { ...variant, handMask: base.line },
+    { ...variant, layoutHash: '0'.repeat(64) },
+  ]) {
+    assert.ok(!roundedHands(modified))
+    assert.ok(!compatible(base, modified))
+    assert.ok(!compatible(modified, pack))
+  }
 })

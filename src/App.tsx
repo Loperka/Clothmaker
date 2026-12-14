@@ -1,5 +1,5 @@
 import { Asset } from './Asset'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Undo2,
   Redo2,
@@ -40,7 +40,7 @@ import {
   job,
   keyFor,
   open,
-  replace,
+  newProject,
   saveProject,
   set,
   takeOff,
@@ -48,7 +48,6 @@ import {
   useStudio,
   wear,
 } from './store'
-import { fresh } from './scene'
 import { LookSwitcher } from './LookSwitcher'
 import { desktop } from './files'
 import { slots, directions } from './geometry'
@@ -68,7 +67,7 @@ export function pick(accept: string, fn: (f: File) => void) {
 }
 export const openPicker = (accept = '.CltMProj,.CltMLib,.CltMBase') =>
   pick(accept, (f) => job('Открываю файл', async () => open(await f.arrayBuffer(), f.name)))
-function Header() {
+function Header({ openBase }: { openBase: (button: HTMLButtonElement) => void }) {
   const s = useStudio(),
     [menu, toggleMenu] = useState(false)
   const m = useRef<HTMLDivElement>(null)
@@ -80,7 +79,7 @@ function Header() {
     return () => window.removeEventListener('pointerdown', close)
   }, [])
   return (
-    <header inert={!!s.busy}>
+    <header inert={!!s.busy || s.modal === 'base'}>
       <div className="brand">
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
           <path fill="#aaa0ff" d="M1 8 16 1l15 7-15 7z" />
@@ -92,7 +91,7 @@ function Header() {
       <div ref={m} className="file">
         <button onClick={() => toggleMenu(!menu)} title="Меню проекта">
           <Menu />
-          <strong>
+          <strong title={s.doc.name}>
             {s.doc.name}
             {s.doc !== s.saved ? ' *' : ''}
           </strong>
@@ -100,11 +99,7 @@ function Header() {
         </button>
         {menu && (
           <div className="popup" onClick={() => toggleMenu(false)}>
-            <button
-              onClick={() => {
-                if (canReplace()) replace(fresh(s.doc.base))
-              }}
-            >
+            <button onClick={newProject}>
               <FilePlus2 />
               Новый проект<kbd>Ctrl N</kbd>
             </button>
@@ -133,7 +128,7 @@ function Header() {
               <Sparkles />
               Демо-образ
             </button>
-            <button onClick={() => set({ modal: 'base' })}>
+            <button aria-haspopup="dialog" onClick={(e) => openBase(e.currentTarget)}>
               <ImageIcon />
               Манекен
             </button>
@@ -433,7 +428,7 @@ function shortcuts(e: KeyboardEvent) {
     else if (e.code === 'KeyZ' || e.code === 'KeyY') history(e.code === 'KeyZ' && !e.shiftKey)
     else if (e.code === 'KeyO') openPicker()
     else if (e.code === 'KeyN') {
-      if (canReplace()) replace(fresh(s.doc.base))
+      newProject()
     } else return
   } else if (dx || dy) {
     change((i) => {
@@ -461,6 +456,22 @@ function shortcuts(e: KeyboardEvent) {
 }
 export function App() {
   const s = useStudio()
+  const origin = useRef<HTMLButtonElement | null>(null)
+  const openBase = (button: HTMLButtonElement) => {
+    origin.current = button
+    set({ modal: 'base' })
+  }
+  useLayoutEffect(() => {
+    // The popup entry unmounts immediately; use the project title for that
+    // path and for file imports. Inspector controls remain mounted.
+    if (s.modal === 'base') {
+      if (!origin.current?.isConnected)
+        origin.current = document.querySelector<HTMLButtonElement>('header .file > button')
+    } else if (!s.busy && origin.current) {
+      if (!s.modal) origin.current.focus({ preventScroll: true })
+      origin.current = null
+    }
+  }, [s.modal, s.busy])
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
       if (get().doc !== get().saved && !desktop) {
@@ -494,13 +505,13 @@ export function App() {
         if (f) job('Открываю файл', async () => open(await f.arrayBuffer(), f.name))
       }}
     >
-      <Header />
-      <div className="workspace" inert={!!s.busy}>
+      <Header openBase={openBase} />
+      <div className="workspace" inert={!!s.busy || s.modal === 'base'}>
         {!s.collapsed && <Wardrobe />}
         <Stage />
-        {!s.collapsed && <Inspector />}
+        {!s.collapsed && <Inspector openBase={openBase} />}
       </div>
-      <footer inert={!!s.busy}>
+      <footer inert={!!s.busy || s.modal === 'base'}>
         <button onClick={() => set({ collapsed: !s.collapsed })} title="Свернуть панели (Tab)">
           <PanelLeft />
           {s.collapsed ? 'Показать панели' : 'Панели'}

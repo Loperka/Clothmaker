@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import { button, isolated, open, pick, save } from './projects.mjs'
+import { checkHandCopy } from './handCopy.mjs'
 import { checkCompareLooks } from './compareLooks.mjs'
 import { checkDelayedSave, checkMixedRecovery } from './looksPersistence.mjs'
 
@@ -399,6 +400,7 @@ export async function checkLooks(openDemo, browser, url, dir) {
   await checkBase(fresh)
   await fresh.close()
   await checkCompareLooks(openDemo, a.file, [original, changed])
+  await checkHandCopy(openDemo, src, a)
   await checkBad(browser, url, a.file)
   await checkRecovery(openDemo, a.file)
   await checkDesktopCopy(browser, url, path)

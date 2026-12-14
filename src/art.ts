@@ -69,9 +69,11 @@ class Ink {
     return out
   }
 }
-// The thumb sits on the far side of the relaxed hand. Redraw both ink and
+type RearThumb = 'tucked' | 'rounded'
+
+// The original tucked contour remains the default. Redraw both ink and
 // mask only below the wrist so rasterisation of the rest of the pose is stable.
-function rearHand(b: Ink) {
+function rearHand(b: Ink, thumb: RearThumb) {
   for (const g of b.g) {
     g.save()
     g.beginPath()
@@ -84,12 +86,21 @@ function rearHand(b: Ink) {
     1,
     4.2,
   )
+  if (thumb === 'rounded') {
+    // A small part of the far thumb shows beside the index finger. Erase
+    // the covered edge with an opaque fill; the previous wash is translucent.
+    const edge = 'M150.6 471 C152 480 143 487 143 495 C143 502 149 504 155 498'
+    b.g[0].fillStyle = black
+    b.draw(edge + ' L160 492 L160 471Z', 1, 0)
+    b.line(edge, 4.2)
+    b.line('M155 498 Q156 493 154 486', 3.1)
+  }
   b.g.forEach((g) => g.restore())
   // Follow the arc of the fingers, with the short pinky at the outer edge.
   b.line('M157 525 Q164 510 164 502 M164 534 Q174 514 173 500 M177 527 Q183 512 182 498', 3.5)
   b.wash('M154 482 Q158 488 164 494 L163 507 L158 517 L156 517 L159 498Z')
 }
-function rearDetails(b: Ink) {
+function rearDetails(b: Ink, thumb: RearThumb) {
   // Remove just the point of the chin inside the neck; keep the outer contour.
   b.g[0].clearRect(-21, 164, 42, 20)
   b.line('M-22 170 C-10 163 10 163 22 170', 3.8)
@@ -100,7 +111,7 @@ function rearDetails(b: Ink) {
     b.line('M12 181 C12 203 32 213 54 220', 2.8)
     b.line('M54 238 Q35 244 27 255 Q24 274 34 300 Q42 296 48 285', 2.8)
     b.wash('M54 238 Q29 252 34 274 L34 300 Q24 274 27 255 Q35 244 54 238Z')
-    rearHand(b)
+    rearHand(b, thumb)
     b.line('M107 358 L118 366 Q124 362 124 354 M160 473 Q164 480 164 488', 2.6)
     // Sacral dimples and the crease behind the knee.
     b.line('M9 452 Q17 446 27 444 M52 729 Q69 739 85 723 M62 739 Q68 750 67 767', 2.6)
@@ -109,7 +120,7 @@ function rearDetails(b: Ink) {
     b.wash('M101 987 Q110 1014 100 1025 Q119 1023 121 1015Z')
   })
 }
-function figure(b: Ink, side: boolean, back: boolean) {
+function figure(b: Ink, side: boolean, back: boolean, thumb: RearThumb) {
   if (side) {
     b.draw(
       'M-29 147 Q-23 181 -39 204 C-56 227 -40 301 -50 350 Q-58 394 -66 435 C-90 482 -72 606 -60 708 C-105 807 -102 870 -85 968 Q-106 1018 -85 1026 L-36 1025 Q-16 1014 -3 1023 Q77 1045 80 1023 Q83 1015 56 1006 L-27 961 Q-28 858 20 733 C56 644 98 483 70 401 Q52 341 62 302 C70 278 38 242 21 207 Q11 177 25 163Z',
@@ -148,7 +159,7 @@ function figure(b: Ink, side: boolean, back: boolean) {
       b.line('M54 343 Q64 278 63 250' + wrist, 3)
       if (!back) b.line('M0 534 L40 507', 2.7)
     })
-    if (back) rearDetails(b)
+    if (back) rearDetails(b, thumb)
   }
 }
 function garment(b: Ink, style: string, s: boolean, back: boolean) {
@@ -460,7 +471,7 @@ const garments: [string, string, Slot, string, string, string][] = [
   ['shorts', 'Шорты', 'legs', '#B6AE92', '#938871', 'Базовые'],
   ['scarf', 'Шарф', 'neck', '#E65E5D', '#FCE7D9', 'Аксессуары'],
 ]
-export async function makeDemo() {
+export async function makeDemo(rearThumb: RearThumb = 'tucked') {
   const hands = create(1920, 1080),
     views = layout(1920, 1080),
     baseInk = [create(1920, 1080), create(1920, 1080)]
@@ -473,7 +484,7 @@ export async function makeDemo() {
       b.draw(
         'M-29 964 Q-2 972 49 996 Q113 1004 108 988 Q107 982 86 979 L15 944 Q7 855 38 724 Q101 506 77 470 L10 463Z',
       )
-    figure(b, side, v === 'back')
+    figure(b, side, v === 'back', rearThumb)
     if (side) {
       const g = ctx(hands)
       g.save()
@@ -505,7 +516,7 @@ export async function makeDemo() {
     name: 'Форма 01',
     baseId: guid(1),
     layoutHash: '',
-    version: '1.0.3',
+    version: rearThumb === 'rounded' ? '1.0.4' : '1.0.3',
     canvas: { width: 1920, height: 1080 },
     views,
     line: await raster(baseInk[0]),

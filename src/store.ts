@@ -1,21 +1,12 @@
 import { create as zustand } from 'zustand'
 import { produce } from 'immer'
-import type {
-  BaseFile,
-  ProjectFile,
-  LibraryFile,
-  Item,
-  Instance,
-  View,
-  Transform,
-  NamedProject,
-  SingleProject,
-} from './models'
-import { load, persist, desktop, save, forget } from './files'
+import type { BaseFile, ProjectFile, LibraryFile, Item, Instance, View, Transform } from './models'
+import { load, persist, desktop, save, forget, suggestedName } from './files'
 import { unpack, pack, ext, parseProject, validateNamedRecovery } from './archive'
 import { id, raster, create, fit } from './images'
 import { fresh, add, remove, compatible, asCopy } from './scene'
 import { activate, asNamedCopy, duplicateScene, maxLooks } from './looks'
+import { roundedHands } from './fit'
 import { hasCharacter } from './character'
 import type { PortraitStyle } from './emotionSketches'
 import { lookup, compose, type Mode } from './render'
@@ -406,9 +397,13 @@ export async function uninstall(a: LibraryFile) {
   await forget('pack-' + k)
   set({ packs: get().packs.filter((p) => keyFor(p) !== k) })
 }
+export const baseFileName = (base: BaseFile) =>
+  roundedHands(base) ? base.name + ' ' + base.version : base.name
+
 // Generic archive exports cannot bind or reuse a project destination.
 export async function saveArchive(a: BaseFile | LibraryFile) {
-  return save(a.name + '.' + ext[a.kind], await pack(a))
+  const name = a.kind === 'base' ? baseFileName(a) : a.name
+  return save(name + '.' + ext[a.kind], await pack(a))
 }
 type Source = Pick<State, 'doc' | 'currentSession'>
 function current({ doc, currentSession }: Source) {
@@ -416,7 +411,7 @@ function current({ doc, currentSession }: Source) {
 }
 async function writeProject(source: Source, file: ProjectFile, reuse: boolean, copyOf?: string) {
   // The session or the document can change during preview generation or in
-  // the packing worker. Neither a normal save nor a 2.2 copy may then reach IPC.
+  // the packing worker. Neither a normal save nor a separate copy may then reach IPC.
   if (!current(source)) return false
   const bytes = await pack(file)
   if (!current(source)) {
@@ -428,7 +423,7 @@ async function writeProject(source: Source, file: ProjectFile, reuse: boolean, c
     bytes,
     reuse && get().ownsTarget,
     copyOf,
-    file.formatVersion === '2.2',
+    file.formatVersion === '2.2' || roundedHands(file.base),
   )
   // Main invalidates a reset via its generation. Same-session edits have
   // no native reset: in that case explicitly drop the now-stale path here.
@@ -483,22 +478,44 @@ export async function duplicateLook(name: string) {
   set({ modal: '' })
 }
 
-export type NamedCopy = { source: Source; copy: NamedProject }
+export type ProjectCopy = { source: Source; copy: ProjectFile; suggested: string }
 
-export async function openNamedCopy({ source, copy }: NamedCopy) {
+export async function openProjectCopy({ source, copy }: ProjectCopy) {
   if (!current(source)) return staleWrite()
   // This is the only project boundary. In Electron, keep the target that
   // was just created by writeAtomic; never reuse the pre-conversion path.
   replace(copy, false, undefined, { keepTarget: !!desktop })
-  await dismissRecovery('2.1')
+  await dismissRecovery(source.doc.formatVersion)
 }
 
 export async function saveNamedCopy(first: string, second: string) {
+  const { doc } = get()
+  if (doc.formatVersion === '2.1') return saveCopy(asNamedCopy(doc, first, second))
+}
+
+export async function saveHandCopy(base: BaseFile) {
+  const { doc } = get()
+  if (roundedHands(doc.base) || !roundedHands(base) || !compatible(doc.base, base)) return
+  return saveCopy({
+    ...doc,
+    projectId: id(),
+    // Keep the variant visible even when the narrow title truncates the end.
+    name:
+      'Кисти · ' +
+      doc.name
+        .slice(0, 172)
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd(),
+    base,
+  })
+}
+
+async function saveCopy(next: ProjectFile) {
   const { doc, currentSession, copyOf, sourceFile } = get()
-  if (doc.formatVersion !== '2.1') return
   const source = { doc, currentSession }
-  const copy = await withPreview(asNamedCopy(doc, first, second))
-  const saved = await writeProject(source, copy, false, copyOf || sourceFile || doc.name + '.CltMProj')
+  const copy = await withPreview(next)
+  const original = copyOf || sourceFile || doc.name + '.CltMProj'
+  const saved = await writeProject(source, copy, false, original)
   if (!saved) return
   if (!current(source)) {
     await staleWrite()
@@ -506,8 +523,9 @@ export async function saveNamedCopy(first: string, second: string) {
   }
   // A browser download is a request, not proof of a successful save.
   // Until confirmation even the original editor history stays untouched.
-  if (!desktop) return { source, copy }
-  await openNamedCopy({ source, copy })
+  const result = { source, copy, suggested: suggestedName(copy.name + '.' + ext.project, original) }
+  if (!desktop) return result
+  await openProjectCopy(result)
 }
 
 async function withPreview<T extends ProjectFile>(doc: T): Promise<T> {
@@ -537,8 +555,26 @@ export async function saveProject(as = false) {
 export function canReplace() {
   return get().doc === get().saved || confirm('Заменить весь проект без сохранения изменений?')
 }
+export function newProject() {
+  const { doc, base } = get()
+  if (canReplace()) replace(fresh(roundedHands(doc.base) ? base : doc.base))
+}
+
 export async function useBase(base: BaseFile) {
   const d = get().doc
+  // Opening the optional .CltMBase (including via drop) must not bypass
+  // Save As, change the next startup base, or replace a custom project.
+  if (roundedHands(base)) {
+    if (roundedHands(d.base)) return notify('В этом проекте уже используется новый контур кистей.')
+    if (!compatible(d.base, base))
+      return notify('Новый контур подходит только для «Формы 01». Проект не изменён.')
+    if (get().modal && get().modal !== 'base')
+      return notify('Новый контур доступен только в отдельной копии через меню «Манекен».')
+    // The chooser already explains the copy. A second notice would cover
+    // the import and restore buttons at the minimum window height.
+    set({ modal: 'base', message: '' })
+    return
+  }
   const changed = !compatible(d.base, base)
   if (changed && d.formatVersion === '2.2') {
     notify('Для другого манекена создайте новый проект. Образы остались без изменений.')

@@ -197,6 +197,40 @@ async function checkNamed({
   console.log(
     'PASS new Electron process recovered the alternate look, both wardrobes and six portraits; 2.1 history intact',
   )
+
+  // The optional hand contour also has to create a fresh protected target.
+  const contour = projectPath('Кисти')
+  const originalRecovery = readFileSync(restored)
+  await next.p.getByTitle('Меню проекта').click()
+  await button(next.p.getByRole('banner'), 'Манекен').click()
+  for (const [file, warning] of [
+    [null, null],
+    [source, 'уже существует'],
+    [contour, null],
+  ]) {
+    await next.select(file)
+    await next.click('Сохранить копию с новым контуром кистей')
+    await next.opened()
+    await next.p.locator('.busy').waitFor({ state: 'hidden' })
+    await next.calls(1)
+    if (warning) await next.toast(warning)
+    assert.ok(readFileSync(restored).equals(originalRecovery) && readFileSync(source).equals(before))
+  }
+  const freshHands = await read(contour)
+  assert.equal(freshHands.base.version, '1.0.4')
+  assert.notEqual(freshHands.projectId, recovered.projectId)
+  assert.deepEqual(freshHands.otherLooks, recovered.otherLooks)
+  assert.deepEqual(freshHands.character, recovered.character)
+  const bytes = readFileSync(contour)
+  await next.p.locator('.cardBody').first().click()
+  await next.p.keyboard.press('Control+s')
+  await next.toast('Проект сохранён')
+  await next.calls(1)
+  assert.ok(
+    readFileSync(contour + '.bak').equals(bytes) && readFileSync(restored).equals(originalRecovery),
+  )
+  assert.deepEqual(next.errors, [])
+  console.log('PASS separate hand copy: cancel, occupied target, new ID, inactive look and exact backup')
 }
 
 await runDesktop(checkNamed)

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { CopyPlus, Check, PencilLine, Trash2 } from 'lucide-react'
+import { CopyPlus, PencilLine, Trash2 } from 'lucide-react'
 import type { LookInfo, NamedProject } from './models'
+import { DownloadedCopy, keepDialogFocus } from './CopyDialog'
 import { desktop } from './files'
 import {
   displayLooks,
@@ -20,8 +21,7 @@ import {
   useStudio,
   duplicateLook,
   saveNamedCopy,
-  openNamedCopy,
-  type NamedCopy,
+  type ProjectCopy,
 } from './store'
 
 const close = () => set({ modal: '' })
@@ -43,19 +43,7 @@ function useLookFocus(phase: 'edit' | 'copy' | 'remove') {
       const initial = dialog.querySelector<HTMLInputElement>('input:enabled') ?? cancel.current
       initial?.focus()
     }
-    const cycle = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
-      const controls = dialog.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
-      const first = controls[0],
-        last = controls[controls.length - 1]
-      const focused = document.activeElement
-      if (dialog.contains(focused) && focused !== (e.shiftKey ? first : last)) return
-      e.preventDefault()
-      const target = e.shiftKey ? last : first
-      target?.focus()
-    }
-    document.addEventListener('keydown', cycle)
-    return () => document.removeEventListener('keydown', cycle)
+    return keepDialogFocus(dialog)
   }, [busy, phase])
   return { cancel, ask }
 }
@@ -119,7 +107,7 @@ export function LookDialog() {
   const [first, setFirst] = useState(multi ? doc.activeLook.name : 'На каждый день')
   const [next, setNext] = useState(multi ? '' : 'На выход')
   const [rename, renaming] = useState(full)
-  const [pending, confirm] = useState<NamedCopy>()
+  const [pending, confirm] = useState<ProjectCopy>()
   const [removing, askRemoval] = useState<NamedProject>()
   const replacement = multi ? nextAfterRemoval(doc) : undefined
   const confirming = multi && removing === doc && replacement
@@ -165,29 +153,7 @@ export function LookDialog() {
       </div>
     )
   }
-  if (pending)
-    return (
-      <div className="stack">
-        <h3>Проверьте папку загрузок</h3>
-        <p>
-          Убедитесь, что новый файл .CltMProj появился в загрузках. Если загрузка не удалась, останьтесь
-          в исходном проекте.
-        </p>
-        <div className="row">
-          <button ref={cancel} className="border" onClick={close}>
-            Остаться в исходном
-          </button>
-          <div className="grow" />
-          <button
-            className="primary"
-            onClick={() => job('Открываю копию', () => openNamedCopy(pending))}
-          >
-            <Check />
-            Копия скачана · открыть
-          </button>
-        </div>
-      </div>
-    )
+  if (pending) return <DownloadedCopy pending={pending} cancel={cancel} />
   const values = multi
     ? lookList(doc).map((l) => (rename && l.id === doc.activeLook.id ? first : l.name))
     : [first]

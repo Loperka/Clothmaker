@@ -74,6 +74,12 @@ export async function load<T>(key: string, assets: boolean | 'catalog' = false):
     }
   return data
 }
+export function suggestedName(name: string, copyOf?: string) {
+  name = name.replace(/[\\/:*?"<>|]/g, '-')
+  if (copyOf && name.normalize().toLowerCase() === copyOf.normalize().toLowerCase())
+    name = name.replace(/\.CltMProj$/i, ' — копия.CltMProj')
+  return name
+}
 export async function save(
   name: string,
   bytes: ArrayBuffer,
@@ -81,9 +87,7 @@ export async function save(
   copyOf?: string,
   protectNewTarget = false,
 ) {
-  name = name.replace(/[\\/:*?"<>|]/g, '-')
-  if (copyOf && name.normalize().toLowerCase() === copyOf.normalize().toLowerCase())
-    name = name.replace(/\.CltMProj$/i, ' — копия.CltMProj')
+  name = suggestedName(name, copyOf)
   if (desktop)
     return desktop.save(name, new Uint8Array(bytes), reuse && !copyOf, copyOf, protectNewTarget)
   const link = document.createElement('a')
