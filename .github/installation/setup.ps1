@@ -31,9 +31,27 @@ function Identity([string]$path) {
     Write-Host "$($file.Name) / $($file.Length) bytes / SHA-256 $sha / Authenticode $($sig.Status) / ProductVersion $($file.VersionInfo.ProductVersion)"
 }
 Identity $installer
+$complete = $false
 try {
     $setup = Start-Process -FilePath $installer -ArgumentList '/S','/currentuser' -PassThru -Wait
+    Write-Host "NSIS /S /currentuser exit $($setup.ExitCode); default folder $folder"
+    $location = (Get-ItemProperty -LiteralPath $installKey -ErrorAction SilentlyContinue).InstallLocation
+    $registered = (Get-ItemProperty -LiteralPath $reg -ErrorAction SilentlyContinue).DisplayName
+    Write-Host "Registered user location: [$location] display: [$registered]"
+    Write-Host "Default EXE: $(Test-Path -LiteralPath $exe) / Uninstaller: $(Test-Path -LiteralPath $uninstall) / Machine key: $(Test-Path -LiteralPath ('HKLM:\Software\' + $guid))"
+    if (Test-Path -LiteralPath $folder) {
+        Get-ChildItem -LiteralPath $folder -Filter '*.exe' | ForEach-Object { Write-Host "Installed executable: $($_.Name)" }
+    }
     if ($setup.ExitCode -ne 0) { throw "Setup exit $($setup.ExitCode)" }
+    if ($location -and $location -ne $folder) {
+        # The Windows user-programs known folder can be redirected. Only the test user's location is valid.
+        $path = [IO.Path]::GetFullPath($location)
+        $valid = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Clothmaker'
+        if ($path -ne $valid) { throw "Unrecognised per-user location: $path" }
+        $folder = $path
+        $exe = Join-Path $folder 'Clothmaker.exe'
+        $uninstall = Join-Path $folder 'Uninstall Clothmaker.exe'
+    }
     $entry = Get-ItemProperty -LiteralPath $reg
     if ($entry.DisplayVersion -ne $version -or $entry.DisplayName -ne "Clothmaker $version" -or
         (Get-ItemProperty -LiteralPath $installKey).InstallLocation -ne $folder -or
@@ -71,6 +89,10 @@ try {
     # Automation files are never part of the build. They run from a separate checkout.
     node ./qa/.github/installation/installed.mjs
     if ($LASTEXITCODE) { throw 'Installed app test failed' }
+    $complete = $true
+} catch {
+    Write-Host "Install test failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+    throw
 } finally {
     # Never run a command from a registry string. Only the known test installation is eligible.
     if (Test-Path -LiteralPath $uninstall) {
@@ -84,6 +106,7 @@ try {
         $keptProfile = Test-Path -LiteralPath (Join-Path $appProfile 'studio-v2')
         Write-Host "PASS uninstaller exit 0, EXE, ASAR, product keys and open command gone; profile retained: $keptProfile"
     } else {
-        throw 'No uninstaller found at the expected clean install path'
+        if ($complete) { throw 'Uninstaller disappeared after launch' }
+        Write-Host 'No uninstaller found at the expected clean install path; preserve the initial failure'
     }
 }
