@@ -106,8 +106,9 @@ try {
     # Never run a command from a registry string. Only the known test installation is eligible.
     if (Test-Path -LiteralPath $uninstall) {
         $remove = Start-Process -FilePath $uninstall -ArgumentList '/currentuser','/S' -PassThru -Wait
+        Write-Host "Uninstall /currentuser exit $($remove.ExitCode)"
         if ($remove.ExitCode -ne 0) { throw "Uninstall exit $($remove.ExitCode)" }
-        for ($i=0; $i -lt 40 -and (Test-Path -LiteralPath $exe); $i++) { Start-Sleep -Milliseconds 500 }
+        Watch-UninstallDirectory
         foreach ($path in @($exe,$uninstall,(Join-Path $folder 'resources\app.asar'),$reg,$installKey,"$classes\$projectType")) {
             if (Test-Path -LiteralPath $path) { throw "Uninstall left $path" }
         }

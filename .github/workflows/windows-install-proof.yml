@@ -1,4 +1,4 @@
-name: Windows · Setup twice and Portable · 5d030d6
+name: Windows · Setup twice and Portable · b124c2f
 on:
   push:
     branches: [qa/windows-install-1fe4eea]
@@ -25,7 +25,7 @@ jobs:
       - name: Fetch unmodified application
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5d030d6398f8228cd4d5bee6b1165b9a07f4b3dd
+          ref: b124c2fb7b8113e807e2a23b83bfe2d91c44c407
           path: studio
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -37,7 +37,7 @@ jobs:
         run: |
           $sha = git rev-parse HEAD
           $tree = git rev-parse 'HEAD^{tree}'
-          if ($sha -ne '5d030d6398f8228cd4d5bee6b1165b9a07f4b3dd' -or $tree -ne 'ce0283e73b3e9fba27bb15612b18379f391e3bc4') { throw 'Unexpected source' }
+          if ($sha -ne 'b124c2fb7b8113e807e2a23b83bfe2d91c44c407' -or $tree -ne 'aa921144f8e67d4142ec3267b635e9e028792b06') { throw 'Unexpected source' }
           Write-Host "Application $sha tree $tree / QA $env:GITHUB_SHA"
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { throw 'Dependency install failed' }
@@ -58,7 +58,7 @@ jobs:
         if: success() && matrix.check == 'Setup'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Clothmaker-5d030d6-reinstall-proof
+          name: Clothmaker-b124c2f-reinstall-proof
           retention-days: 7
           if-no-files-found: error
           path: |

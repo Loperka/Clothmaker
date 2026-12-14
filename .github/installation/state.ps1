@@ -7,11 +7,11 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     $env:GITHUB_REF -ne 'refs/heads/qa/windows-install-1fe4eea') { throw 'Not the isolated QA run' }
 
 function Assert-NoInstallation([switch]$AfterUninstall) {
-    $location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Clothmaker'
+    if ((Get-InstallFolderState -PresenceOnly) -ne 'absent') { throw 'Installation directory present' }
     $id = 'e0cde14d-5069-5577-9ac6-2e049260284b'
     $classesRoot = 'HKCU:\Software\Classes'
     foreach ($target in @(
-        $location, "HKCU:\Software\$id", "HKLM:\Software\$id",
+        "HKCU:\Software\$id", "HKLM:\Software\$id",
         "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id",
         "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id"
     )) {
@@ -45,4 +45,61 @@ function Assert-NoInstallation([switch]$AfterUninstall) {
             Write-Host "Residue retained: $ext only empty REG_SZ (default), $backup; no subkeys, class or association"
         } finally { $key.Close() }
     }
+}
+
+# Disposable runner only. Never enumerate a pre-existing directory or a profile.
+function Get-InstallFolderState([switch]$PresenceOnly) {
+    $localRoot = [Environment]::GetFolderPath('LocalApplicationData')
+    if (!$localRoot -or $localRoot -ne $env:LOCALAPPDATA) { throw 'Unexpected local app data root' }
+    $programs = Join-Path $localRoot 'Programs'
+    $expected = Join-Path $programs 'Clothmaker'
+    foreach ($path in @($localRoot, $programs, $expected)) {
+        try {
+            $dir = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        } catch [System.Management.Automation.ItemNotFoundException] {
+            if ($path -eq $localRoot) { throw 'Local app data root is missing' }
+            return 'absent'
+        }
+        if ($dir -isnot [IO.DirectoryInfo] -or $dir.FullName -ne $path -or
+            ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected path or link; directory inspection stopped'
+        }
+    }
+    if ($PresenceOnly) { return 'present' }
+    $allowed = @(
+        'Clothmaker.exe', 'Uninstall Clothmaker.exe', 'THIRD-PARTY-NOTICES.txt',
+        'resources', 'locales', 'chrome_100_percent.pak', 'chrome_200_percent.pak',
+        'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll', 'ffmpeg.dll', 'icudtl.dat',
+        'libEGL.dll', 'libGLESv2.dll', 'LICENSE.electron.txt', 'LICENSES.chromium.html',
+        'resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin',
+        'vk_swiftshader.dll', 'vk_swiftshader_icd.json', 'vulkan-1.dll'
+    )
+    $rows = @()
+    $suffix = ''
+    try {
+        foreach ($entry in $dir.EnumerateFileSystemInfos()) {
+            if ($rows.Count -ge 12) { $suffix = '; more omitted'; break }
+            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw 'Link in application directory'
+            }
+            if ($allowed -notcontains $entry.Name) { $rows += '[other]' }
+            elseif ($entry -is [IO.FileInfo]) { $rows += "$($entry.Name) $($entry.Length) bytes" }
+            else { $rows += "$($entry.Name)/" }
+        }
+    } catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+        return 'changed while sampling'
+    } catch { throw 'Cannot inspect application directory safely; stop' }
+    if ($rows.Count -eq 0) { return 'empty directory' }
+    return 'present: ' + ($rows -join '; ') + $suffix
+}
+
+function Watch-UninstallDirectory {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($seconds in @(0, 3, 10, 30, 60)) {
+        $delay = 1000 * $seconds - $timer.ElapsedMilliseconds
+        if ($delay -gt 0) { Start-Sleep -Milliseconds ([int]$delay) }
+        $state = Get-InstallFolderState
+        Write-Host "Cleanup +$($timer.ElapsedMilliseconds)ms Programs\Clothmaker: $state"
+    }
+    if ($state -ne 'absent') { throw 'Installation folder not confirmed absent at 60 seconds; stop' }
 }
