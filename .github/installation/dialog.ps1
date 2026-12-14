@@ -1,4 +1,4 @@
-# Windows PowerShell (UI Automation). Only the installed test process may own this dialog.
+# Windows PowerShell (standard Win32 dialog controls). Only the installed test process may own this dialog.
 param([int]$AppPid,[string]$Destination)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REF -ne 'refs/heads/qa/windows-install-1fe4eea' -or
@@ -8,7 +8,6 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REF -ne 'refs/he
     [IO.Path]::GetExtension($Destination) -ne '.CltMProj' -or (Test-Path -LiteralPath $Destination)) { throw 'Not an isolated new fixture' }
 
 Write-Host 'Native dialog helper started (installed app PID verified)'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 # Query only windows of the installed process, never the whole desktop tree.
 # The shell file list may block accessibility traversal on a hosted runner.
 Add-Type -TypeDefinition @'
@@ -27,6 +26,30 @@ public static class SaveAsControls {
         var name=new StringBuilder(160);
         GetClassName(w,name,name.Capacity);
         return name.ToString();
+    }
+    [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr w,out int pid);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr w);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW",ExactSpelling=true)]
+    private static extern IntPtr SetName(IntPtr edit,uint msg,IntPtr size,string text,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW",ExactSpelling=true)]
+    private static extern IntPtr ReadName(IntPtr edit,uint msg,IntPtr size,StringBuilder text,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",EntryPoint="PostMessageW",ExactSpelling=true)]
+    private static extern bool Click(IntPtr button,uint msg,IntPtr wp,IntPtr lp);
+    public static void Choose(int pid,IntPtr[] controls,string file) {
+        int owner;
+        foreach(var c in controls) {
+            if(GetWindowThreadProcessId(c,out owner)==0 || owner!=pid || !IsWindowVisible(c) || !IsWindowEnabled(c))
+                throw new InvalidOperationException("The test Save As dialog changed");
+        }
+        // ValuePattern is unavailable for this native file-name edit on the hosted VM.
+        IntPtr result;
+        if(SetName(controls[1],0x000C,IntPtr.Zero,file,2,3000,out result)==IntPtr.Zero || result==IntPtr.Zero)
+            throw new InvalidOperationException("Windows did not accept the test file name");
+        var value=new StringBuilder(1024);
+        if(ReadName(controls[1],0x000D,(IntPtr)value.Capacity,value,2,3000,out result)==IntPtr.Zero || value.ToString()!=file)
+            throw new InvalidOperationException("The test file name did not match");
+        if(!Click(controls[2],0x00F5,IntPtr.Zero,IntPtr.Zero)) // BM_CLICK on the dialog's Save button
+            throw new InvalidOperationException("Windows did not accept the Save click");
     }
     public static IntPtr[] Find(int pid) {
         var result=new IntPtr[3];
@@ -60,16 +83,9 @@ while ($timer.Elapsed.TotalSeconds -lt 30) {
         continue
     }
     Write-Host 'Matched file name and save controls'
-    $inputField = [System.Windows.Automation.AutomationElement]::FromHandle($controls[1])
-    $confirm = [System.Windows.Automation.AutomationElement]::FromHandle($controls[2])
-    if ($inputField.Current.ProcessId -ne $AppPid -or $confirm.Current.ProcessId -ne $AppPid) { throw 'Wrong control owner' }
-    $text = $inputField.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-    Write-Host 'Setting the new test file name'
-    $text.SetValue($Destination)
-    if ($text.Current.Value -ne $Destination) { throw 'Unexpected Save As file name' }
-    Write-Host 'Invoking native Save'
-    $confirm.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Write-Host 'PASS native Save As confirmed by Windows UI Automation (no dialog replacement)'
+    Start-Sleep -Milliseconds 500
+    [SaveAsControls]::Choose($AppPid,$controls,$Destination)
+    Write-Host 'Native Save As: confirmed the exact new fixture path and clicked Save via Win32 (no dialog replacement)'
     exit 0
 }
 throw "Native dialog controls unavailable: dialog=$($controls[0]) edit=$($controls[1]) button=$($controls[2])"
