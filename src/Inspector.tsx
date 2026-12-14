@@ -73,19 +73,32 @@ export function refs(d: ProjectFile, selected?: string) {
     .filter((s) => ids.has(s.id))
     .flatMap((s) => s.item.photos.map((p) => ({ ...p, item: s.item.name })))
 }
-export const palette = (d: ProjectFile) =>
-  Array.from(
-    new Set(
-      d.instances
-        .filter(
-          (i) =>
-            i.visible &&
-            i.opacity > 0 &&
-            d.rows.some((r) => r.kind === 'part' && r.instanceId === i.id && r.visible),
-        )
-        .flatMap((i) => lookup(d, i).zones.map((z) => i.colors[z.id] || z.defaultColor)),
-    ),
-  )
+export function palette(d: ProjectFile) {
+  // A zone remains in the outfit while any visible part uses it, in any view.
+  const used = new Map<string, Set<string>>()
+  for (const row of d.rows) {
+    if (row.kind !== 'part' || !row.visible) continue
+    const { i, p } = info(d, row)
+    if (!i.visible || i.opacity <= 0 || p.art.mode !== 'ink') continue
+    const zones = used.get(i.id) ?? new Set<string>()
+    for (const fill of p.art.fills) zones.add(fill.zoneId)
+    used.set(i.id, zones)
+  }
+
+  // Preserve item/zone order and the original HEX spelling, before HSL.
+  const colors = new Map<string, string>()
+  for (const i of d.instances) {
+    const zones = used.get(i.id)
+    if (!zones?.size) continue
+    for (const z of lookup(d, i).zones) {
+      if (!zones.has(z.id)) continue
+      const color = i.colors[z.id] || z.defaultColor
+      const key = color.toUpperCase()
+      if (!colors.has(key)) colors.set(key, color)
+    }
+  }
+  return [...colors.values()]
+}
 async function copyPhoto(p: Photo) {
   const pic = await image(p.image),
     c = create(pic.width, pic.height)

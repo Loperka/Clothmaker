@@ -511,6 +511,22 @@ aside {
   overflow: hidden;
   touch-action: none;
 }
+.frameNotice {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  color: #ffd58a;
+  background: #372c20;
+}
 .viewbar,
 .tools {
   padding: 18px 12px;
@@ -1274,6 +1290,17 @@ footer i {
   z-index: 60;
   white-space: normal;
   max-width: 80vw;
+}
+/* Keep save feedback in the margin so it never blocks export or library controls. */
+.veil:has(.dialog:is(.export, .sheet, .libraryBase)) ~ .toast {
+  top: 2px;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 1px 12px;
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
 }
 .toast:hover {
   background: #383847;

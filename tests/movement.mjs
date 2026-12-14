@@ -56,6 +56,23 @@ export async function checkMovement(openDemo) {
   for (const item of others) {
     for (const t of Object.values(item.transforms)) assert.equal(t.dx, 0)
   }
+  // A local off-frame edit stays recoverable and leaves the other views alone.
+  const x = page.locator('.props .field input').first()
+  const warning = page.locator('.frameNotice')
+  await x.fill('600')
+  await x.press('Enter')
+  await warning.waitFor({ timeout: 5000 })
+  assert.match(await warning.innerText(), /За кадром: Анфас/)
+  assert.equal(await offset(), 600)
+  await button(page, 'Спина').click()
+  assert.equal(await offset(), linked)
+  await warning.waitFor({ state: 'hidden' })
+  await button(page, 'Анфас').click()
+  await warning.waitFor()
+  await page.keyboard.press('Control+z')
+  assert.equal(await offset(), local)
+  await warning.waitFor({ state: 'hidden' })
+  console.log('PASS', 'Выход за край: предупреждение по ракурсу, исходное X и возврат по Ctrl+Z')
   await page.close()
   console.log('PASS', 'Панорама, отпускание пробела в поле и окне, связанные и раздельные ракурсы')
 }

@@ -3,7 +3,8 @@ import { compose, type Mode, mannequin } from './render'
 import { palette, refs } from './Inspector'
 import { save } from './files'
 import { baseFileName } from './store'
-import type { ProjectFile, View } from './models'
+import { lines } from './sheetText'
+import type { ProjectFile, View, ImageRef } from './models'
 import { names } from './geometry'
 import { exportName } from './looks'
 export const png = async (c: Canvas, title: string) =>
@@ -20,12 +21,71 @@ export async function sheet(d: ProjectFile, v?: View, mode: Mode = 'color', clot
 export async function template(d: ProjectFile) {
   return png(await mannequin(d.base), baseFileName(d.base) + ' - шаблон')
 }
+const font = (size: number) => '600 ' + size + 'px "Manrope Variable", sans-serif'
+const lineHeight = 39
+type CaptionLine = { text: string; size: number }
+type Cell = {
+  x: number
+  y: number
+  image?: ImageRef
+  number: number
+  lines: CaptionLine[]
+}
+
+async function photoPages(photos: ReturnType<typeof refs>) {
+  const pages: Cell[][] = [[]]
+  if (!photos.length) return pages
+  await document.fonts.load(
+    font(30),
+    photos.map((p) => [p.item, p.caption, p.material].join(' ')).join(' '),
+  )
+  const g = ctx(create())
+  const wrap = (text: string, size: number) => {
+    g.font = font(size)
+    return lines(g, text, 558).map((text) => ({ text, size }))
+  }
+  // Retain the original four rows for short captions. A longer pair grows together.
+  const row = 492,
+    available = 4 * row
+  let used = 0
+  for (let i = 0; i < photos.length; i += 2) {
+    const pair = photos
+      .slice(i, i + 2)
+      .map((p) => [...wrap(p.item + (p.caption ? ' • ' + p.caption : ''), 30), ...wrap(p.material, 26)])
+    const total = Math.max(...pair.map((p) => p.length))
+    for (let offset = 0; offset < total;) {
+      // Only a legend exceeding an entire page continues without repeating the photo.
+      const first = offset ? 72 : 386
+      const capacity = 1 + Math.floor((available - first - 45) / lineHeight)
+      const count = Math.min(total - offset, capacity)
+      const height = Math.max(offset ? 0 : row, first + (count - 1) * lineHeight + 45)
+      if (used + height > available) {
+        pages.push([])
+        used = 0
+      }
+      pair.forEach((legend, j) => {
+        if (offset >= legend.length) return
+        pages.at(-1)!.push({
+          x: 1930 + j * 610,
+          y: 110 + used,
+          image: offset ? undefined : photos[i + j].image,
+          number: i + j + 1,
+          lines: legend.slice(offset, offset + count),
+        })
+      })
+      used += height
+      offset += count
+    }
+  }
+  return pages
+}
 export async function mood(d: ProjectFile) {
   const photos = refs(d),
     colors = palette(d),
-    pic = await compose(d),
-    N = Math.max(1, Math.ceil(photos.length / 8), Math.ceil(colors.length / 24))
+    pages = await photoPages(photos),
+    N = Math.max(pages.length, Math.ceil(colors.length / 24))
   if (N > 1 && !confirm('Будет сохранено листов: ' + N + '. Продолжить?')) return false
+  const pic = await compose(d)
   for (let page = 0; page < N; page++) {
     const board = create(3200, 2200),
       g = ctx(board)
@@ -33,7 +93,7 @@ export async function mood(d: ProjectFile) {
     g.fillRect(0, 0, 3200, 2200)
     const text = (s: string, x: number, y: number, n: number, w: number, fill = '#eeedf5') => {
       g.fillStyle = fill
-      g.font = '600 ' + n + 'px "Manrope Variable", sans-serif'
+      g.font = font(n)
       g.fillText(s, x, y, w)
     }
     text('CLOTHMAKER     /     ' + d.base.name.toUpperCase(), 104, 120, 31, 1580, '#AE9FFF')
@@ -52,16 +112,26 @@ export async function mood(d: ProjectFile) {
       g.fill()
       text(c, x + 70, y, 28, 138)
     })
-    const batch = photos.slice(page * 8, page * 8 + 8)
-    for (let j = 0; j < batch.length; j++) {
-      const p = batch[j],
-        x = 1930 + (j % 2) * 610,
-        y = 110 + Math.floor(j / 2) * 492
-      g.fillStyle = '#28282F'
-      g.fillRect(x, y, 562, 342)
-      fit(board, await image(p.image), x, y, 562, 342)
-      text(p.item + (p.caption ? ' • ' + p.caption : ''), x, y + 386, 30, 558)
-      text(p.material, x, y + 425, 26, 558, '#b1acbf')
+    for (const cell of pages[page] ?? []) {
+      const { x, y } = cell
+      if (cell.image) {
+        g.fillStyle = '#28282F'
+        g.fillRect(x, y, 562, 342)
+        fit(board, await image(cell.image), x, y, 562, 342)
+      } else {
+        text('Фото ' + cell.number + ' · продолжение', x, y + 28, 26, 558, '#AE9FFF')
+      }
+      const top = y + (cell.image ? 386 : 72)
+      cell.lines.forEach((line, j) => {
+        text(
+          line.text,
+          x,
+          top + j * lineHeight,
+          line.size,
+          558,
+          line.size === 26 ? '#b1acbf' : '#eeedf5',
+        )
+      })
     }
     text(page + 1 + ' / ' + N, 2980, 2130, 29, 150, '#acabb9')
     if (!(await png(board, exportName(d) + ' - референсы' + (N > 1 ? ' ' + (page + 1) : ''))))

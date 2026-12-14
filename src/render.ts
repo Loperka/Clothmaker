@@ -45,7 +45,7 @@ export function tint(c: Canvas, hsl: Instance['hsl']) {
 }
 const sprites = new Map<string, Canvas>()
 let memory = 0
-async function sprite(p: Part, i: Instance, it: Item, mask?: Piece['mask'], stroke?: Canvas) {
+export async function sprite(p: Part, i: Instance, it: Item, mask?: Piece['mask'], stroke?: Canvas) {
   const key = JSON.stringify([p.art, i.colors, i.hsl, mask])
   if (!stroke && sprites.has(key)) {
     const c = sprites.get(key)!
@@ -232,6 +232,45 @@ export function maskPoint(d: ProjectFile, r: Piece, pos: { x: number; y: number 
     vr = d.base.views[r.view].rect
   const pt = local({ x: pos.x - vr.x, y: pos.y - vr.y }, iv.pivot, t, true)
   return { x: pt.x - p.rect.x, y: pt.y - p.rect.y }
+}
+// Compare the local alpha, not PNG bytes or the current screen: another layer
+// may cover this part. Even a one-step change on a soft edge is significant.
+export async function maskEffect(d: ProjectFile, r: Piece, mask: Canvas, dirty: Rect) {
+  const x = Math.max(0, dirty.x),
+    y = Math.max(0, dirty.y),
+    endX = Math.min(mask.width, dirty.x + dirty.width),
+    endY = Math.min(mask.height, dirty.y + dirty.height)
+  if (endX <= x || endY <= y) return 'skip'
+
+  const { p, i, it } = info(d, r)
+  const art = ctx(await sprite(p, i, it)),
+    next = ctx(mask)
+  const original = r.mask && (await image(r.mask))
+  // Inspect only the stroke bounds in small tiles; never copy a full-size mask.
+  function differs(left: number, top: number, right: number, bottom: number, old?: ImageBitmap) {
+    const size = 256
+    const copy = old && ctx(create(Math.min(size, right - left), Math.min(size, bottom - top)))
+    if (copy) copy.globalCompositeOperation = 'copy'
+    for (let v = top; v < bottom; v += size)
+      for (let u = left; u < right; u += size) {
+        const w = Math.min(size, right - u),
+          h = Math.min(size, bottom - v)
+        if (old && copy) copy.drawImage(old, u, v, w, h, 0, 0, w, h)
+        const before = copy?.getImageData(0, 0, w, h).data,
+          after = next.getImageData(u, v, w, h).data,
+          source = art.getImageData(u, v, w, h).data
+        for (let k = 3; k < after.length; k += 4) {
+          if (!source[k]) continue
+          if (after[k]) remains = true
+          if (after[k] !== (before?.[k] ?? 0)) return true
+        }
+      }
+    return false
+  }
+  let remains = false
+  if (!differs(x, y, endX, endY, original)) return 'skip'
+  // Only a possible final restoration needs a scan for marks elsewhere.
+  return remains || differs(0, 0, mask.width, mask.height) ? 'write' : 'clear'
 }
 export async function hit(d: ProjectFile, pos: { x: number; y: number }, v: View) {
   for (const r of [...d.rows].reverse()) {

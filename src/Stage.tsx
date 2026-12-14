@@ -1,3 +1,4 @@
+import { FrameNotice } from './FrameNotice'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Grid2X2,
@@ -24,10 +25,20 @@ import {
   useStudio,
   change,
 } from './store'
-import { compose, info, lookup, rowKey, hit, maskPoint, type Stroke, type Piece } from './render'
+import {
+  compose,
+  info,
+  lookup,
+  rowKey,
+  hit,
+  maskPoint,
+  maskEffect,
+  type Stroke,
+  type Piece,
+} from './render'
 import { directions, local, names, union, clamp, angle } from './geometry'
 import { ctx, create, image, raster } from './images'
-import type { Point } from './models'
+import type { Point, Rect } from './models'
 const bgNames = ['Шахматный', 'Графит', 'Серый', 'Бумага']
 export function Stage() {
   const s = useStudio(),
@@ -147,7 +158,7 @@ export function Stage() {
       const r = d.base.views[v].rect
       return origin.x >= r.x && origin.x < r.x + r.width
     })
-    if (!move && (!v || origin.y < 0 || origin.y > h)) {
+    if (!move && (!v || (view !== 'all' && v !== view) || origin.y < 0 || origin.y >= h)) {
       choose('')
       return
     }
@@ -213,10 +224,11 @@ export function Stage() {
             r.instanceId === selected &&
             (focus !== v || !detail || detail === r.partId),
         )
-        if (!part || !active || active.locked || !active.visible) {
+        if (!part?.visible || !active?.visible || active.locked || !active.opacity) {
           notify('Выберите видимую разблокированную деталь')
           return
         }
+        if (tool === 'restore' && !part.mask) return
         const { p } = info(d, part),
           c = create(p.rect.width, p.rect.height),
           g = ctx(c)
@@ -228,7 +240,16 @@ export function Stage() {
         g.lineWidth = s.brush
         g.strokeStyle = 'white'
         g.globalCompositeOperation = tool === 'erase' ? 'source-over' : 'destination-out'
+        let dirty: Rect | undefined
+        const pad = Math.ceil(s.brush / 2) + 1
         function paint(pt: Point) {
+          const dab = {
+            x: Math.floor(pt.x) - pad,
+            y: Math.floor(pt.y) - pad,
+            width: 2 * pad + 1,
+            height: 2 * pad + 1,
+          }
+          dirty = dirty ? union([dirty, dab]) : dab
           g.beginPath()
           g.moveTo(prev.x, prev.y)
           g.lineTo(pt.x + 0.001, pt.y + 0.001)
@@ -241,11 +262,16 @@ export function Stage() {
           paint(maskPoint(d, part, point(q)))
           if (done)
             void job('Сохраняю маску', async () => {
-              const mask = await raster(c)
+              if (!dirty) return
+              const effect = await maskEffect(d, part, c, dirty)
+              if (effect === 'skip' || !currentScene()) return
+              const mask = effect === 'write' ? await raster(c) : undefined
               if (!currentScene()) return
               edit((a) => {
                 const r = a.rows.find((r) => r.kind === 'part' && rowKey(r) === rowKey(part))
-                if (r?.kind === 'part') r.mask = mask
+                if (r?.kind !== 'part') return
+                if (mask) r.mask = mask
+                else delete r.mask
               })
             }).finally(() => trace(undefined))
         })
@@ -448,6 +474,7 @@ export function Stage() {
             </div>
           )}
         </div>
+        {active?.visible && active.opacity > 0 && <FrameNotice doc={d} active={active} view={view} />}
         {cursor && tool !== 'move' && (
           <i
             className="cursor"

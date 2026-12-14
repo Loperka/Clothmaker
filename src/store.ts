@@ -15,6 +15,7 @@ import basePath from './data/Forma.CltMBase?url&inline'
 import libPath from './data/Kontur.CltMLib?url&inline'
 export type Modal =
   | 'library'
+  | 'libraryBase'
   | 'creator'
   | 'export'
   | 'character'
@@ -58,6 +59,7 @@ interface State {
   tab: 'layers' | 'refs'
   prefs: Preferences
   packs: LibraryFile[]
+  pendingLibrary?: LibraryFile
   base: BaseFile
   starter: LibraryFile
   zoom: number
@@ -213,11 +215,17 @@ function schedule() {
   auto = window.setTimeout(archiveSession, 2000)
   if (!maxWait) maxWait = window.setTimeout(archiveSession, 30000)
 }
+// Only the full sheet may fall back to another drawing of the selected item.
+// A single camera with no drawing shows the empty state in Properties.
+function editFocus(key: string, camera: State['view'], preferred: View) {
+  if (camera !== 'all') return camera
+  const inst = get().doc.instances.find((i) => i.id === key)
+  if (inst && !inst.transforms[preferred]) return directions.find((v) => inst.transforms[v]) ?? preferred
+  return preferred
+}
 export function choose(key: string, v?: View, detail = '', frame = true) {
   const s = get(),
-    inst = s.doc.instances.find((i) => i.id === key)
-  let focus = v ?? s.focus
-  if (inst && !inst.transforms[focus]) focus = Object.keys(inst.transforms)[0] as View
+    focus = editFocus(key, s.view, v ?? s.focus)
   set({ selected: key, focus, detail, framed: !!key && frame, tool: 'move' })
 }
 export async function dismissRecovery(
@@ -370,25 +378,50 @@ export function randomize() {
 export function switchView(v: View | 'all') {
   set({
     view: v,
-    focus: v === 'all' ? get().focus : v,
+    focus: editFocus(get().selected, v, get().focus),
     zoom: 1,
     pan: { x: 0, y: 0 },
     detail: '',
     tool: 'move',
   })
 }
-export async function install(a: LibraryFile) {
+export async function install(a: LibraryFile, newBase?: BaseFile) {
   const key = keyFor(a)
-  if (get().packs.some((p) => keyFor(p) === key))
+  const source = get()
+  if (source.packs.some((p) => keyFor(p) === key))
     throw Error('Эта версия уже есть в гардеробе. Для изменений выберите новую версию.')
+  if (newBase) {
+    // Only the explicit action in the mismatch dialog can start a new project.
+    if (
+      source.modal !== 'libraryBase' ||
+      source.pendingLibrary !== a ||
+      source.saved !== source.doc ||
+      !compatible(a, newBase)
+    )
+      return
+  } else if (!compatible(a, source.doc.base)) {
+    if (source.modal && source.modal !== 'library')
+      return notify('Закройте текущее окно и откройте библиотеку повторно.')
+    // Escape, the backdrop and the close button all drop the pending import.
+    // No files or preferences are written while a choice is outstanding.
+    const release = useStudio.subscribe(({ modal }) => {
+      if (modal === 'libraryBase') return
+      release()
+      set({ pendingLibrary: undefined })
+    })
+    set({ pendingLibrary: a, modal: 'libraryBase', message: '' })
+    return
+  }
   await persist('pack-' + key, a, true)
-  await prefs({ libraries: [...get().prefs.libraries, key] })
-  set({ packs: [...get().packs, a] })
-  notify(
-    compatible(a, get().doc.base)
-      ? 'В гардероб добавлено вещей: ' + a.items.length
-      : 'Библиотека установлена. Нужна соответствующая база.',
-  )
+  const valid = () => current(source) && (!newBase || get().pendingLibrary === a)
+  if (!valid()) return
+  // Only surface the pack after the catalogue write succeeds. In particular,
+  // failed storage must never close the current project or reset its undo.
+  const next = { ...get().prefs, libraries: [...get().prefs.libraries, key] }
+  await persist('preferences', next)
+  set({ prefs: next, packs: [...get().packs, a] })
+  if (newBase && valid()) replace(fresh(newBase))
+  notify('В гардероб добавлено вещей: ' + a.items.length)
 }
 export async function uninstall(a: LibraryFile) {
   if (!confirm('Удалить «' + a.name + '» ' + a.version + ' из гардероба?')) return
@@ -615,6 +648,7 @@ export async function useBase(base: BaseFile) {
   }
 }
 export async function open(bytes: ArrayBuffer, filename: string) {
+  if (get().modal === 'libraryBase') return notify('Завершите или отмените установку библиотеки.')
   const f = await unpack(bytes)
   if (f.kind === 'project') {
     if (!canReplace()) return

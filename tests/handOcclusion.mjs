@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { button, open, pick, save } from './projects.mjs'
+import { checkInvisibleEdits } from './invisibleEdits.mjs'
 
 // A real one-view item. The hooked end makes an accidental mirror/copy visible.
 async function library(p) {
@@ -78,6 +79,7 @@ async function output(p, cut = false) {
 
 export async function checkHandOcclusion(openDemo) {
   const file = await library(await openDemo())
+  await checkInvisibleEdits(openDemo, file)
   const p = await openDemo()
   const original = await output(p),
     cut = await output(p, true)

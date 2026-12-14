@@ -32,6 +32,7 @@ import { CompareLooks } from './CompareLooks'
 import { LookDialog } from './LookSwitcher'
 import { DownloadedCopy, keepDialogFocus } from './CopyDialog'
 import { compatible } from './scene'
+import { LibraryBase } from './LibraryBase'
 const close = () => set({ modal: '' })
 const titles = {
   character: 'Персонаж',
@@ -40,6 +41,7 @@ const titles = {
   creator: 'Создание библиотеки',
   export: 'Экспорт',
   library: 'Библиотеки',
+  libraryBase: 'Нужен другой манекен',
   help: 'Работа в студии',
   close: 'Сохранить изменения?',
   recover: 'Резервные копии',
@@ -257,6 +259,7 @@ export function Dialogs() {
               <button className="primary">Готово</button>
             </form>
           )}
+          {modal === 'libraryBase' && <LibraryBase />}
           {modal === 'library' && (
             <div className="stack">
               {packs.map((p) => {

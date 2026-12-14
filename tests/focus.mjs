@@ -97,6 +97,26 @@ export async function checkFocus(openDemo) {
   await dialog.getByLabel('Что экспортировать').waitFor()
   await key('Escape')
   assert.ok(await focused(character))
+  // The download notice used to intercept the PNG button until it expired.
+  await p.setViewportSize({ width: 930, height: 600 })
+  await button(p.getByRole('main'), 'Все виды').click()
+  await Promise.all([p.waitForEvent('download'), button(p, 'Сохранить').click()])
+  const notice = p.locator('.toast')
+  await notice.waitFor()
+  await exportButton.click()
+  await p.waitForFunction(() => document.querySelector('.dialog .preview canvas')?.width === 1920)
+  assert.ok(await notice.isVisible())
+  assert.ok(
+    await button(dialog, 'Сохранить PNG').evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    }),
+    'The PNG button must receive the first click even during a project download',
+  )
+  await notice.click()
+  assert.ok(await focused(close))
+  await key('Escape')
+  assert.ok(await focused(exportButton))
   await p.close()
   console.log(
     'PASS',

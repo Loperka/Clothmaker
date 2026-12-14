@@ -1,5 +1,7 @@
 import { Asset } from './Asset'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useWardrobeRows } from './useWardrobeRows'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import {
   Undo2,
   Redo2,
@@ -51,7 +53,7 @@ import {
 import { LookSwitcher } from './LookSwitcher'
 import { desktop } from './files'
 import { slots, directions } from './geometry'
-import type { Slot } from './models'
+import type { PackInfo, Slot } from './models'
 import { Stage } from './Stage'
 import { Inspector } from './Inspector'
 import { Dialogs } from './Dialogs'
@@ -222,31 +224,76 @@ function Header({
     </header>
   )
 }
-function Wardrobe() {
-  const s = useStudio(),
-    [query, search] = useState(''),
+// A transform replaces the instance but does not change what is worn.
+// Keep identity and stacking order separate from the moving pixels.
+const itemKey = (p: PackInfo, id: string) => p.packId + ':' + p.version + ':' + id
+type Badge = { count: number; chosen: boolean; upper?: string }
+
+function useWorn() {
+  const links = useStudio(useShallow((s) => new Map(s.doc.instances.map((i) => [i.id, i.snapshotId]))))
+  const snapshots = useStudio((s) => s.doc.snapshots)
+  const rows = useStudio((s) => s.doc.rows)
+  const selected = useStudio((s) => s.selected)
+  return useMemo(() => {
+    const keys = new Map(snapshots.map((a) => [a.id, itemKey(a.from, a.item.id)]))
+    const worn = new Map<string, Badge>()
+    const byInstance = new Map<string, Badge>()
+    for (const [id, snapshot] of links) {
+      const key = keys.get(snapshot)!
+      const badge: Badge = worn.get(key) ?? { count: 0, chosen: false }
+      badge.count++
+      if (id === selected) badge.chosen = true
+      worn.set(key, badge)
+      byInstance.set(id, badge)
+    }
+    // Rows run bottom to top. Right-click removes the top copy, even
+    // when it is hidden or the artist has moved another copy below it.
+    for (const row of rows)
+      if (row.kind === 'part') byInstance.get(row.instanceId)!.upper = row.instanceId
+    return worn
+  }, [links, snapshots, rows, selected])
+}
+
+const Wardrobe = memo(function Wardrobe() {
+  const packs = useStudio(useShallow(activePacks))
+  const multi = useStudio((s) => s.doc.formatVersion === '2.2')
+  const favorites = useStudio((s) => s.prefs.favorites)
+  const liked = useMemo(() => new Set(favorites), [favorites])
+  const worn = useWorn()
+  const [query, search] = useState(''),
     [fav, star] = useState(false),
     [slot, filter] = useState<Slot | ''>(''),
     [pack, select] = useState(''),
     [tag, tags] = useState(''),
     [show, more] = useState(false)
-  const packs = activePacks(s)
-  const data = packs
-    .filter((p) => !pack || keyFor(p) === pack)
-    .flatMap((p) => p.items.map((it) => ({ p, it })))
-  const allTags = Array.from(new Set(data.flatMap((x) => x.it.tags)))
-  const list = data.filter(
-    ({ it, p }) =>
-      (!slot || it.slot === slot) &&
-      (!tag || it.tags.includes(tag)) &&
-      (!fav || s.prefs.favorites.includes(keyFor(p) + it.id)) &&
-      [it.name, slots[it.slot], ...it.tags].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
+  const data = useMemo(
+    () =>
+      packs
+        .filter((p) => !pack || keyFor(p) === pack)
+        .flatMap((p) =>
+          p.items.map((it) => ({
+            p,
+            it,
+            k: keyFor(p) + it.id,
+            searchText: [it.name, slots[it.slot], ...it.tags].join(' ').toLowerCase(),
+          })),
+        ),
+    [packs, pack],
   )
-  const ref = useRef<HTMLDivElement>(null)
-  const [count, limit] = useState(40)
-  useEffect(() => {
-    limit(40)
-    ref.current?.scrollTo(0, 0)
+  const allTags = useMemo(() => Array.from(new Set(data.flatMap((x) => x.it.tags))), [data])
+  const list = useMemo(() => {
+    const needle = query.toLowerCase().trim()
+    return data.filter(
+      ({ it, k, searchText }) =>
+        (!slot || it.slot === slot) &&
+        (!tag || it.tags.includes(tag)) &&
+        (!fav || liked.has(k)) &&
+        searchText.includes(needle),
+    )
+  }, [data, slot, tag, fav, liked, query])
+  const grid = useWardrobeRows(list)
+  useLayoutEffect(() => {
+    grid.ref.current?.scrollTo(0, 0)
   }, [query, fav, slot, tag, pack])
   return (
     <aside className="left">
@@ -254,7 +301,7 @@ function Wardrobe() {
         <h2>Гардероб</h2>
         <small className="counter">{list.length}</small>
         <div className="grow" />
-        {s.doc.formatVersion === '2.2' && (
+        {multi && (
           <button
             className="icon accent compareButton"
             title="Сравнить образы"
@@ -328,34 +375,23 @@ function Wardrobe() {
       )}
       <div
         className="cards"
-        ref={ref}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          if (el.scrollTop + el.clientHeight >= el.scrollHeight - 140) limit((n) => n + 32)
-        }}
+        ref={grid.ref}
+        style={grid.style}
+        role={list.length ? 'list' : undefined}
+        aria-label={list.length ? 'Вещи в гардеробе' : undefined}
       >
-        {list.slice(0, count).map(({ p, it }) => {
-          const k = keyFor(p) + it.id,
-            liked = s.prefs.favorites.includes(k)
-          const instances = s.doc.instances.filter((i) => {
-            const a = s.doc.snapshots.find((x) => x.id === i.snapshotId)!
-            return a.item.id === it.id && a.from.packId === p.packId && a.from.version === p.version
-          })
-          const upper = [...s.doc.rows]
-            .reverse()
-            .find((r) => r.kind === 'part' && instances.some((i) => i.id === r.instanceId))
+        {grid.indices.map((index) => {
+          const { p, it, k } = list[index]
+          const badge = worn.get(itemKey(p, it.id))
+          const favorite = liked.has(k)
           return (
             <div
               key={k}
-              className={
-                'card ' +
-                (instances.length ? 'worn' : '') +
-                ' ' +
-                (instances.some((i) => i.id === s.selected) ? 'chosen' : '')
-              }
+              {...grid.card(index)}
+              className={'card ' + (badge ? 'worn' : '') + ' ' + (badge?.chosen ? 'chosen' : '')}
               onContextMenu={(e) => {
                 e.preventDefault()
-                if (upper?.kind === 'part') takeOff(upper.instanceId)
+                if (badge?.upper) takeOff(badge.upper)
               }}
             >
               <button
@@ -366,15 +402,13 @@ function Wardrobe() {
                 <Asset loading="lazy" asset={it.thumb} alt="" />
                 <span>{it.name}</span>
               </button>
-              {instances.length > 0 && (
-                <em>{instances.length > 1 ? '×' + instances.length : <Check />}</em>
-              )}
+              {badge && <em>{badge.count > 1 ? '×' + badge.count : <Check />}</em>}
               <button
                 title="В избранное"
-                className={'favorite ' + (liked ? 'liked' : '')}
+                className={'favorite ' + (favorite ? 'liked' : '')}
                 onClick={() => toggle('favorites', k)}
               >
-                <Star fill={liked ? 'currentColor' : 'none'} />
+                <Star fill={favorite ? 'currentColor' : 'none'} />
               </button>
             </div>
           )
@@ -418,7 +452,7 @@ function Wardrobe() {
       </section>
     </aside>
   )
-}
+})
 function shortcuts(e: KeyboardEvent) {
   const s = get()
   const el = e.target as HTMLElement
@@ -471,7 +505,7 @@ function shortcuts(e: KeyboardEvent) {
     } else return
   } else if (dx || dy) {
     change((i) => {
-      if (i.locked) return
+      if (i.locked || !i.transforms[s.focus]) return
       for (const v of directions) {
         const t = i.transforms[v]
         if (t && (i.linked || s.focus === v)) {
@@ -597,7 +631,12 @@ export function App() {
         </div>
       )}
       {s.message && (
-        <button className="toast" inert={!!s.busy} onClick={() => set({ message: '' })}>
+        <button
+          className="toast"
+          inert={!!s.busy}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => set({ message: '' })}
+        >
           {s.message}
           <X />
         </button>
