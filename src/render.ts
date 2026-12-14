@@ -1,6 +1,6 @@
-import { create, ctx, image, copy, fit, raster, type Canvas } from './images'
-import type { Part, Instance, Row, View, ProjectFile, Item, BaseFile, Transform } from './models'
-import { local } from './geometry'
+import { create, ctx, image, copy, fit, raster, content, type Canvas } from './images'
+import type { Part, Instance, Row, View, ProjectFile, Item, BaseFile, Transform, Rect } from './models'
+import { directions, local } from './geometry'
 type RenderScene = Pick<ProjectFile, 'base' | 'rows' | 'instances' | 'snapshots'>
 export type Mode = 'color' | 'silhouette' | 'tone'
 export type Piece = Extract<Row, { kind: 'part' }>
@@ -101,7 +101,21 @@ export async function mannequin(b: BaseFile) {
   g.drawImage(await image(b.line), 0, 0)
   return c
 }
-const hands = new WeakMap<BaseFile, Canvas>()
+type HandLayer = { canvas: Canvas; bounds: Partial<Record<View, Rect | null>> }
+const hands = new WeakMap<BaseFile, HandLayer>()
+
+// Only inspect the hand-mask crop for this view, never allocate a second sheet.
+// Track the visible alpha of gloves: a later sleeve or body can cover them.
+function gloveProbe(layer: HandLayer, view: View, rect: Rect) {
+  if (!(view in layer.bounds)) layer.bounds[view] = content(layer.canvas, rect) ?? null
+  const area = layer.bounds[view]
+  if (!area) return
+  const probe = ctx(create(area.width, area.height))
+  probe.translate(-rect.x - area.x, -rect.y - area.y)
+  probe.globalCompositeOperation = 'destination-out'
+  return probe
+}
+
 const bodies = new WeakMap<BaseFile, Promise<Canvas>>()
 export async function compose(
   d: RenderScene,
@@ -113,16 +127,33 @@ export async function compose(
   const b = d.base
   const c = create(b.canvas.width, b.canvas.height),
     g = ctx(c)
+  const probes = new Map<View, CanvasRenderingContext2D>()
+  let overlay: HandLayer | undefined
+  if (b.handMask && clothing !== 'all' && d.rows.some((r) => r.kind === 'body' && r.visible)) {
+    overlay = hands.get(b)
+    if (!overlay) {
+      const canvas = await mannequin(b)
+      const ink = ctx(canvas)
+      ink.globalCompositeOperation = 'destination-in'
+      ink.drawImage(await image(b.handMask), 0, 0)
+      overlay = { canvas, bounds: {} }
+      hands.set(b, overlay)
+    }
+  }
   for (const r of d.rows) {
     if (r.kind === 'body') {
+      const drawBody = (body: Canvas | ImageBitmap) => {
+        g.drawImage(body, 0, 0)
+        for (const probe of probes.values()) probe.drawImage(body, 0, 0)
+      }
       if (clothing === 'cut') {
         g.globalCompositeOperation = 'destination-out'
-        g.drawImage(await image(b.bodyMask), 0, 0)
+        drawBody(await image(b.bodyMask))
         g.globalCompositeOperation = 'source-over'
       }
       if (!clothing && r.visible) {
         if (!bodies.has(b)) bodies.set(b, mannequin(b))
-        g.drawImage(await bodies.get(b)!, 0, 0)
+        drawBody(await bodies.get(b)!)
       }
     } else if (r.visible && (!view || r.view === view)) {
       const { i, it, iv, p, t } = info(d, r)
@@ -143,25 +174,40 @@ export async function compose(
       transform(g, iv.pivot, t)
       g.globalAlpha = i.opacity
       g.drawImage(sp, p.rect.x, p.rect.y)
+      let probe = probes.get(r.view)
+      if (overlay && !probe && it.slot === 'hands') {
+        probe = gloveProbe(overlay, r.view, vr)
+        if (probe) probes.set(r.view, probe)
+      }
+      if (probe) {
+        const m = g.getTransform()
+        probe.save()
+        probe.transform(m.a, m.b, m.c, m.d, m.e, m.f)
+        if (it.slot === 'hands') probe.globalCompositeOperation = 'source-over'
+        probe.globalAlpha = i.opacity
+        probe.drawImage(sp, p.rect.x, p.rect.y)
+        probe.restore()
+      }
       g.restore()
     }
   }
-  if (
-    b.handMask &&
-    d.rows.some((r) => r.kind === 'body' && r.visible) &&
-    clothing !== 'all' &&
-    !d.instances.some((i) => i.visible && lookup(d, i).slot === 'hands')
-  ) {
-    if (!hands.has(b)) {
-      const layer = await mannequin(b),
-        ink = ctx(layer)
-      ink.globalCompositeOperation = 'destination-in'
-      ink.drawImage(await image(b.handMask), 0, 0)
-      hands.set(b, layer)
-    }
+  if (overlay) {
     g.save()
     if (clothing === 'cut') g.globalCompositeOperation = 'destination-out'
-    g.drawImage(hands.get(b)!, 0, 0)
+    if (!probes.size) g.drawImage(overlay.canvas, 0, 0)
+    else
+      for (const v of directions) {
+        if (view && view !== v) continue
+        const probe = probes.get(v)
+        if (probe) {
+          // A transformed or masked-out glove can miss the hand even within its bounds.
+          probe.globalCompositeOperation = 'destination-in'
+          probe.drawImage(overlay.canvas, 0, 0)
+          if (content(probe.canvas)) continue
+        }
+        const { x, y, width, height } = b.views[v].rect
+        g.drawImage(overlay.canvas, x, y, width, height, x, y, width, height)
+      }
     g.restore()
   }
   const result = view ? copy(c, b.views[view].rect) : c,

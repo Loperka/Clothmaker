@@ -10,6 +10,7 @@ import { checkBase, checkConversion } from './projects.mjs'
 import { checkCharacter } from './character.mjs'
 import { checkMovement } from './movement.mjs'
 import { checkLayerOrder } from './layers.mjs'
+import { checkHandOcclusion } from './handOcclusion.mjs'
 import { checkAssetLifecycle } from './assetLifecycle.mjs'
 import { checkSheet } from './sheet.mjs'
 import { checkEmotions } from './emotions.mjs'
@@ -90,6 +91,7 @@ try {
   if (!process.argv[2]) {
     await checkMovement(openDemo)
     await checkLayerOrder(openDemo)
+    await checkHandOcclusion(openDemo)
     await checkAssetLifecycle(openDemo)
     await checkBase(openDemo)
     await checkConversion(openDemo, browser, url, dir)
